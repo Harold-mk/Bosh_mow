@@ -143,7 +143,7 @@ def prepare_notions(
                 "kind": kind,
                 "first_page": first,
                 "last_page": last,
-                "pages": _pages(connection, file_id, first, last),
+                "pages": page_texts(connection, file_id, first, last),
             }
             for file_id, name, kind, first, last in sources
         ],
@@ -287,7 +287,7 @@ def prepare_questions(
             "kind": kind,
             "first_page": first,
             "last_page": last,
-            "pages": _pages(connection, file_id, first, last),
+            "pages": page_texts(connection, file_id, first, last),
         },
         "existing_statements": existing,
     }
@@ -314,13 +314,13 @@ def check_questions(
     seen: list[tuple[str, str]] = []  # (where, statement) of the questions read so far
     for number, question in enumerate(answer.questions, start=1):
         where = f"Question {number}"
-        problems += _check_question(where, question)
+        problems += check_question(where, question)
         if not first_page <= question.first_page <= question.last_page <= last_page:
             problems.append(
                 f"{where}: pages {question.first_page} to {question.last_page} are not"
                 f" in the notion, pages {first_page} to {last_page}."
             )
-        problems += _check_repetition(where, question.statement, existing, seen)
+        problems += check_repetition(where, question.statement, existing, seen)
         seen.append((where, question.statement))
     return problems
 
@@ -401,7 +401,7 @@ def prepare_exercises(
             "summary": summary,
             "first_page": first,
             "last_page": last,
-            "pages": _pages(connection, file_id, first, last),
+            "pages": page_texts(connection, file_id, first, last),
         },
         "questions": [q.statement for q in get_questions(connection, notion_id)],
     }
@@ -539,7 +539,7 @@ def _check_notion_pages(
     return []
 
 
-def _check_question(where: str, question: T2Question) -> list[str]:
+def check_question(where: str, question: T2Question) -> list[str]:
     """What a question needs: its format's fields, a single idea, a difficulty."""
     problems: list[str] = []
     if question.role == "pretest" and question.format != "mcq":
@@ -587,7 +587,7 @@ def _check_question(where: str, question: T2Question) -> list[str]:
     return problems
 
 
-def _check_repetition(
+def check_repetition(
     where: str,
     statement: str,
     existing: Sequence[str],
@@ -646,7 +646,7 @@ def _objectives(connection: sqlite3.Connection, chapter_id: int) -> list[str]:
     ]
 
 
-def _pages(
+def page_texts(
     connection: sqlite3.Connection, file_id: int, first: int, last: int
 ) -> list[dict[str, Any]]:
     """The text of each page of a range, with the description of a page in images."""
@@ -687,11 +687,11 @@ def _to_question(question: T2Question) -> NewQuestion:
         question.statement,
         question.first_page,
         question.last_page,
-        _content(question),
+        question_content(question),
     )
 
 
-def _content(question: T2Question) -> dict[str, Any]:
+def question_content(question: T2Question) -> dict[str, Any]:
     """What the format of a question needs, as it is saved (see migration 008)."""
     if question.format == "mcq":
         return {"options": [option.model_dump() for option in question.options or []]}

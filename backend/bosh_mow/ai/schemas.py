@@ -103,6 +103,38 @@ class T3Answer(BaseModel):
     exercises: list[T3Exercise]
 
 
+class T7Question(T2Question):
+    """A question of an evaluation (T7): the format of T2, on one of the notions given,
+    with the objectives it evaluates. Never a pretest: its role is not asked."""
+
+    role: Literal["pretest", "review"] = "review"
+    notion: int  # the id of its notion, among those given
+    objectives: list[int]  # the numbers of the objectives it evaluates, as given
+
+
+class T7Answer(BaseModel):
+    """T7: the questions of an evaluation on the notions of one chapter."""
+
+    questions: list[T7Question]
+
+
+class T7Practical(BaseModel):
+    """T7: the practical part of an evaluation (R21), a solo problem or a case with its
+    data, solved in steps: the student writes the reasoning and the result."""
+
+    case: str | None  # in English: the situation of a case; null for a problem
+    data: str | None  # the data of a case, a short table or list; null for a problem
+    statement: str  # in English: what the student does; a problem has all its data
+    type: Literal["concept", "calculation", "code"]
+    level: Literal["apply", "analyze"]
+    steps: list[T3Step]  # the whole solution, the result last; none given
+    expected_answer: str  # in English: the result as the student would write it
+    notion: int  # the id of the notion it mostly practises, among those given
+    first_page: int
+    last_page: int
+    objectives: list[int]  # the numbers of the objectives it evaluates, as given
+
+
 class T1Pass2Notion(BaseModel):
     """A notion: one idea studied in 10 minutes at most, on pages of one file (R13)."""
 

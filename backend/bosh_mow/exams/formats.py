@@ -29,6 +29,14 @@ FORMATS: dict[Kind, Format] = {
 
 WEIGHTS: dict[Role, int] = {"core": 2, "secondary": 1}  # a core chapter counts double
 
+# The lowest and the highest total of the points of the steps of its practical part.
+PRACTICAL_POINTS: dict[Kind, tuple[int, int]] = {
+    "chapter": (3, 6),  # its solo problem
+    "midterm": (6, 10),
+    "final": (12, 20),
+    "retake": (12, 20),
+}
+
 
 def allocate(total: int, chapters: Sequence[tuple[int, Role]]) -> dict[int, int]:
     """How many questions each chapter gets, in their order: a core chapter counts
