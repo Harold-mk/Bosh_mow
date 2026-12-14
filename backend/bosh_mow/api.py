@@ -36,6 +36,11 @@ from bosh_mow.content.repository import (
     report_question,
 )
 from bosh_mow.db.connection import connect
+from bosh_mow.exams.planning import (
+    Upcoming,
+    evaluations_to_come,
+    request_compositions,
+)
 from bosh_mow.paths import DataFolder
 from bosh_mow.settings import Settings, get_settings, save_settings
 from bosh_mow.study.claims import ClaimState, claim_state, make_claim
@@ -413,6 +418,17 @@ def write_exercises(notion_id: int, db: Database) -> ExercisesState:
 def report(question_id: int, db: Database) -> None:
     """Signaler: take a wrong question, or a wrong exercise, out of the reviews."""
     report_question(db, question_id)
+
+
+# Evaluations (R19 to R24)
+
+
+@router.get("/evaluations")
+def evaluations(db: Database) -> list[Upcoming]:
+    """The evaluations to come, by the day they are announced for; those whose day is
+    two days away or closer are composed by Claude in the background (T7)."""
+    request_compositions(db, date.today())
+    return evaluations_to_come(db, date.today())
 
 
 # Studying: the day, the daily queue and a new notion (R6 to R18, R26, R27)
