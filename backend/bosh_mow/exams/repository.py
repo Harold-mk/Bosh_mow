@@ -2,6 +2,7 @@
 before the evaluation (R21), each with its rubric and its objectives (R22, R23)."""
 
 import json
+import random
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -125,3 +126,12 @@ def seen_statements(
         (*notion_ids, *notion_ids),
     )
     return [statement for (statement,) in rows]
+
+
+def asked_order(question_id: int, options: int) -> list[int]:
+    """The numbers of the options of an MCQ, from 1, in the order they are shown. T7
+    writes the right option first: the order is drawn from the question's id, so that
+    it stays the same each time the question is shown, then corrected."""
+    order = list(range(1, options + 1))
+    random.Random(question_id).shuffle(order)
+    return order

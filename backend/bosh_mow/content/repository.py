@@ -137,6 +137,24 @@ def save_exercises(
         _insert_questions(connection, notion_id, exercises)
 
 
+def add_review_question(
+    connection: sqlite3.Connection, notion_id: int, question: NewQuestion
+) -> int | None:
+    """Add a review question to a notion, after those it has: a question of an
+    evaluation, missed (R23). Return its id; None if the notion has it already."""
+    if connection.execute(
+        "SELECT 1 FROM question WHERE notion_id = ? AND statement = ?",
+        (notion_id, question.statement),
+    ).fetchone():
+        return None
+    with connection:
+        _insert_questions(connection, notion_id, [question])
+    (question_id,) = connection.execute(
+        "SELECT MAX(id) FROM question WHERE notion_id = ?", (notion_id,)
+    ).fetchone()
+    return question_id
+
+
 def get_notions(connection: sqlite3.Connection, chapter_id: int) -> list[Notion]:
     """The notions of a chapter, in order; [] while they are not validated."""
     rows = connection.execute(

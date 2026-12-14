@@ -19,6 +19,7 @@ from bosh_mow.content.preparation import (
 from bosh_mow.exams.formats import FORMATS, PRACTICAL_POINTS, Kind
 from bosh_mow.exams.repository import NewEvaluationQuestion, seen_statements
 
+COMPOSE_TASK = "t7"  # compose an evaluation, part by part (see exams.planning)
 QUESTIONS_PROMPT = "t7_questions_v1"
 PRACTICAL_PROMPT = "t7_practical_v1"
 APPLIED = ("apply", "analyze")  # at least half of the points (R21)
@@ -40,15 +41,17 @@ def compose_questions(
     evaluation_id: int,
     notion_ids: Sequence[int],
     count: int,
+    objectives: Sequence[int] = (),
 ) -> list[NewEvaluationQuestion]:
     """Ask Claude for `count` questions of an evaluation on these notions of one
     chapter (T7); return them as they are saved. A chapter evaluation asks to explain
-    the central notion of its chapter (S5).
+    the central notion of its chapter (S5). The retake of the final exam is centred on
+    the `objectives` it targets (R20).
 
     Raises EngineUnavailable if Claude cannot answer now; InvalidAnswer if the answer
     breaks the rules of T7 twice in a row.
     """
-    kind, scope, data = _part(connection, evaluation_id, notion_ids)
+    kind, scope, data = _part(connection, evaluation_id, notion_ids, objectives)
     explain = kind == "chapter"
     data |= {"count": count, "explain_question": explain}
     answer = gateway.ask(
@@ -120,15 +123,17 @@ def compose_practical(
     gateway: Gateway,
     evaluation_id: int,
     notion_ids: Sequence[int],
+    objectives: Sequence[int] = (),
 ) -> NewEvaluationQuestion:
     """Ask Claude for the practical part of an evaluation on these notions of one
     chapter (T7): the solo problem of a chapter evaluation, the case with its data of
-    the others (R21); return it as it is saved.
+    the others (R21); return it as it is saved. The retake of the final exam is
+    centred on the `objectives` it targets (R20).
 
     Raises EngineUnavailable if Claude cannot answer now; InvalidAnswer if the answer
     breaks the rules of T7 twice in a row.
     """
-    kind, scope, data = _part(connection, evaluation_id, notion_ids)
+    kind, scope, data = _part(connection, evaluation_id, notion_ids, objectives)
     shape = FORMATS[kind]
     if kind not in PRACTICAL_POINTS:
         raise ValueError(f"A {kind} evaluation has no practical part.")
@@ -197,15 +202,29 @@ def check_practical(
     return problems
 
 
+def composed(connection: sqlite3.Connection, evaluation_id: int) -> bool:
+    """Whether the composition of an evaluation is done: it can be taken."""
+    row = connection.execute(
+        "SELECT status FROM ai_task WHERE kind = ?"
+        " AND json_extract(input, '$.evaluation_id') = ? ORDER BY id DESC LIMIT 1",
+        (COMPOSE_TASK, evaluation_id),
+    ).fetchone()
+    return row is not None and row[0] == "done"
+
+
 def question_points(question: T7Question) -> int:
     """The rubric of a question (R22): 1 point, or 1 per criterion of an open one."""
     return len(question.criteria or []) if question.format == "open" else 1
 
 
 def _part(
-    connection: sqlite3.Connection, evaluation_id: int, notion_ids: Sequence[int]
+    connection: sqlite3.Connection,
+    evaluation_id: int,
+    notion_ids: Sequence[int],
+    focus: Sequence[int],
 ) -> tuple[Kind, Scope, dict[str, Any]]:
-    """What a part of an evaluation is composed on, and the input that Claude gets."""
+    """What a part of an evaluation is composed on, and the input that Claude gets:
+    the objectives of its chapter, or those of them in `focus` if any."""
     found = connection.execute(
         "SELECT kind, attempt FROM evaluation WHERE id = ?", (evaluation_id,)
     ).fetchone()
@@ -227,7 +246,11 @@ def _part(
         " JOIN subject s ON s.id = c.subject_id WHERE c.id = ?",
         (chapter_id,),
     ).fetchone()
-    objectives = _objectives(connection, subject_id, chapter_id)
+    objectives = [
+        objective
+        for objective in _objectives(connection, subject_id, chapter_id)
+        if not focus or objective[1] in focus
+    ]
     scope = Scope(
         {notion_id: (first, last) for notion_id, *_, first, last in notions},
         {number: objective_id for number, objective_id, _ in objectives},
@@ -235,7 +258,7 @@ def _part(
     )
     data = {
         "subject": subject,
-        "evaluation": _what(kind, attempt),
+        "evaluation": describe(kind, attempt),
         "chapter": {
             "title": title,
             "role": role,
@@ -278,7 +301,7 @@ def _objectives(
     return [(number, objective_id, text) for number, objective_id, text, _ in chosen]
 
 
-def _what(kind: Kind, attempt: int) -> str:
+def describe(kind: Kind, attempt: int) -> str:
     """Which evaluation it is, for Claude."""
     if kind == "chapter":
         if attempt > 1:

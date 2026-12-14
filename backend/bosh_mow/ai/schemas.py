@@ -179,6 +179,13 @@ class T6Answer(BaseModel):
     comment: str  # in French: what is solid, then what to add or correct first
 
 
+class T8Summary(BaseModel):
+    """T8: Claude's summary of a graded evaluation, for the student; the app has
+    already counted the mark and the results."""
+
+    summary: str  # in French, 3 sentences at most: what is solid, what to work first
+
+
 class T11Answer(BaseModel):
     """T11: the description of a page whose content is mostly in images."""
 

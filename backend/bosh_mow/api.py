@@ -36,11 +36,10 @@ from bosh_mow.content.repository import (
     report_question,
 )
 from bosh_mow.db.connection import connect
-from bosh_mow.exams.planning import (
-    Upcoming,
-    evaluations_to_come,
-    request_compositions,
-)
+from bosh_mow.exams import taking
+from bosh_mow.exams.marking import Report, get_report
+from bosh_mow.exams.planning import Upcoming, catch_up, evaluations_to_come
+from bosh_mow.exams.taking import Exam, get_exam, hand_in, start_exam
 from bosh_mow.paths import DataFolder
 from bosh_mow.settings import Settings, get_settings, save_settings
 from bosh_mow.study.claims import ClaimState, claim_state, make_claim
@@ -427,8 +426,56 @@ def report(question_id: int, db: Database) -> None:
 def evaluations(db: Database) -> list[Upcoming]:
     """The evaluations to come, by the day they are announced for; those whose day is
     two days away or closer are composed by Claude in the background (T7)."""
-    request_compositions(db, date.today())
+    catch_up(db, date.today(), datetime.now(UTC))
     return evaluations_to_come(db, date.today())
+
+
+@router.get("/evaluations/{evaluation_id}")
+def evaluation(evaluation_id: int, db: Database) -> Exam:
+    """An evaluation before, during and after its taking (R21)."""
+    return get_exam(db, evaluation_id, datetime.now(UTC))
+
+
+@router.post("/evaluations/{evaluation_id}/start")
+def start_evaluation(evaluation_id: int, db: Database) -> Exam:
+    """Start an evaluation: its clock runs from now, even with the app closed (R21)."""
+    start_exam(db, evaluation_id, date.today(), datetime.now(UTC))
+    return get_exam(db, evaluation_id, datetime.now(UTC))
+
+
+@dataclass(frozen=True)
+class ExamAnswer:
+    chosen_option: int | None = None  # an MCQ, from 1
+    text: str | None = None  # the other formats; both null: no answer
+    confidence: Confidence | None = None
+
+
+@router.put("/evaluation-questions/{question_id}/answer", status_code=204)
+def answer_in_exam(question_id: int, given: ExamAnswer, db: Database) -> None:
+    """Save an answer of the copy as soon as it is given (R21)."""
+    taking.give_answer(
+        db,
+        question_id,
+        given.chosen_option,
+        given.text,
+        given.confidence,
+        datetime.now(UTC),
+    )
+
+
+@router.post("/evaluations/{evaluation_id}/hand-in")
+def hand_in_copy(evaluation_id: int, db: Database) -> Exam:
+    """Hand in a copy: Claude grades it in the background (T8)."""
+    hand_in(db, evaluation_id, datetime.now(UTC))
+    return get_exam(db, evaluation_id, datetime.now(UTC))
+
+
+@router.get("/evaluations/{evaluation_id}/result")
+def evaluation_result(evaluation_id: int, db: Database) -> Report:
+    """The result of a copy graded (R23); 409 while its grading is pending."""
+    if get_exam(db, evaluation_id, datetime.now(UTC)).state != "graded":
+        raise HTTPException(409, "La correction est en attente.")
+    return get_report(db, evaluation_id)
 
 
 # Studying: the day, the daily queue and a new notion (R6 to R18, R26, R27)

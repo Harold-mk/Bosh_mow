@@ -18,10 +18,11 @@ from bosh_mow.ai.gateway import EngineUnavailable, Gateway
 from bosh_mow.ai.tasks import RETRY_DELAY, run_next_task
 from bosh_mow.api import create_app
 from bosh_mow.content.repository import mark_studied
-from bosh_mow.exams.formats import Role
+from bosh_mow.exams.formats import Kind, Role
 from bosh_mow.exams.planning import (
     COMPOSE_TASK,
     ChapterStudy,
+    Outcome,
     Part,
     Plan,
     SubjectStudy,
@@ -142,6 +143,102 @@ def test_t7_nothing_is_composed_before_a_notion_is_studied() -> None:
     assert composition(Plan("final", date(2027, 1, 8)), [chapter(1, None)]) == []
 
 
+# What follows an evaluation graded (R19, R20, R24)
+
+
+def outcome(
+    kind: Kind,
+    chapter_id: int | None = None,
+    passed: bool = False,
+    missed: tuple[int, ...] = (),
+    weak: tuple[int, ...] = (),
+) -> Outcome:
+    """An evaluation handed in on December 5 and graded on December 6."""
+    handed_in, graded = date(2026, 12, 5), date(2026, 12, 6)
+    return Outcome(
+        kind, chapter_id, 1, handed_in, graded, passed, frozenset(missed), weak
+    )
+
+
+def test_r19_a_chapter_under_80_is_evaluated_again_on_its_notions_missed() -> None:
+    day = date(2026, 12, 1)
+    chapters = [chapter(1, day, day)]
+    failed = SubjectStudy(
+        1, CREATED, EXAM, chapters, [outcome("chapter", 1, missed=(12,))]
+    )
+
+    (retake,) = [
+        plan
+        for plan in plans(failed, {("chapter", 1, 1)}, date(2026, 12, 6))
+        if plan.kind == "chapter"
+    ]
+
+    assert retake == Plan("chapter", date(2026, 12, 9), 1, 2, notions=frozenset({12}))
+    assert composition(retake, chapters) == [
+        Part(1, [12], 7),
+        Part(1, [12], 1, practical=True),
+    ]
+
+
+def test_r19_a_chapter_validated_is_not_evaluated_again() -> None:
+    day = date(2026, 12, 1)
+    passed = SubjectStudy(
+        1, CREATED, EXAM, [chapter(1, day)], [outcome("chapter", 1, passed=True)]
+    )
+
+    assert [p.kind for p in plans(passed, {("chapter", 1, 1)}, date(2026, 12, 6))] == [
+        "midterm",
+        "final",
+    ]
+
+
+def test_r20_r24_after_the_final_its_retake_then_the_retests() -> None:
+    weak = SubjectStudy(1, CREATED, EXAM, [], [outcome("final", weak=(101,))])
+    strong = SubjectStudy(1, CREATED, EXAM, [], [outcome("final", passed=True)])
+    composed = {("final", None, 1)}
+    today = date(2027, 1, 9)
+
+    assert plans(weak, composed, today) == [
+        Plan("retake", date(2026, 12, 9), objectives=(101,)),
+        Plan("retest", date(2027, 1, 4), attempt=1),
+        Plan("retest", date(2027, 3, 5), attempt=2),
+    ]
+    assert [plan.kind for plan in plans(strong, composed, today)] == [
+        "retest",
+        "retest",
+    ]
+
+
+def test_r20_the_retake_keeps_to_the_chapters_of_its_objectives() -> None:
+    day = date(2026, 12, 1)
+    chapters = [
+        ChapterStudy(1, "core", {11: day}, frozenset({101})),
+        ChapterStudy(2, "core", {21: day, 22: day}, frozenset({102})),
+        ChapterStudy(3, "secondary", {31: day}),  # serves every objective
+    ]
+
+    parts = composition(Plan("retake", day, objectives=(101,)), chapters)
+
+    assert parts == [
+        Part(1, [11], 13, objectives=[101]),
+        Part(3, [31], 7, objectives=[101]),
+        Part(1, [11], 1, practical=True, objectives=[101]),
+    ]
+
+
+def test_r24_the_second_retest_starts_with_the_chapters_the_first_did_not_ask() -> None:
+    day = date(2026, 12, 1)
+    chapters = [chapter(number, day) for number in range(1, 11)]
+
+    first = composition(Plan("retest", day), chapters)
+    second = composition(
+        Plan("retest", day, attempt=2), chapters, {p.chapter_id for p in first}
+    )
+
+    assert [part.chapter_id for part in first] == [1, 2, 3, 4, 5, 6]
+    assert [part.chapter_id for part in second] == [7, 8, 9, 10, 1, 2]
+
+
 # The composition in the background, two days before (T7)
 
 
@@ -207,12 +304,14 @@ def test_t7_a_chapter_evaluation_is_composed_once_its_notions_are_studied(
                     "notions": notions,
                     "count": 7,
                     "practical": False,
+                    "objectives": [],
                 },
                 {
                     "chapter_id": chapter_id,
                     "notions": notions,
                     "count": 1,
                     "practical": True,
+                    "objectives": [],
                 },
             ],
         }
@@ -235,9 +334,10 @@ def test_t7_the_midterm_is_composed_two_days_before_on_what_is_studied(
 
     request_compositions(db, date(2026, 12, 14))
     assert evaluations(db)[1] == ("midterm", "2026-12-16", 45)
+    midterm = {"chapter_id": chapter_id, "notions": notions, "objectives": []}
     assert task_input(db)[1]["parts"] == [
-        {"chapter_id": chapter_id, "notions": notions, "count": 12, "practical": False},
-        {"chapter_id": chapter_id, "notions": notions, "count": 1, "practical": True},
+        {**midterm, "count": 12, "practical": False},
+        {**midterm, "count": 1, "practical": True},
     ]
 
 

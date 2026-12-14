@@ -23,7 +23,13 @@ from bosh_mow.content.repository import (
     get_questions,
     mark_studied,
 )
-from bosh_mow.grading.closed import grade_mcq, grade_short, grade_value, mcq_options
+from bosh_mow.grading.closed import (
+    french_number,
+    grade_mcq,
+    grade_short,
+    grade_value,
+    mcq_options,
+)
 from bosh_mow.study.days import after_absence, missed_yesterday, successful_days
 from bosh_mow.study.exercises import offers_worked_example
 from bosh_mow.study.queue import daily_queue
@@ -259,7 +265,7 @@ def _grade(
         return Correction(
             right,
             priority=False,
-            expected=_french(content["value"]),
+            expected=french_number(content["value"]),
             explanation=content.get("explanation"),
         )
     if question.format == "short":
@@ -274,11 +280,6 @@ def _grade(
         raise ValueError(f"Question {question.id} is an open answer: Claude grades it.")
     # "Je ne sais pas" goes without Claude: the model answer, to read at once.
     return Correction(False, priority=False, expected=content["expected_answer"])
-
-
-def _french(number: float) -> str:
-    """A value as T2 wrote it, in French: "4", "0,25", "6,67"."""
-    return repr(float(number)).removesuffix(".0").replace(".", ",")
 
 
 def finish(

@@ -6,7 +6,7 @@ import socket
 import threading
 import time
 from contextlib import closing
-from datetime import date
+from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
 
@@ -23,7 +23,7 @@ from bosh_mow.api import create_app
 from bosh_mow.content import preparation
 from bosh_mow.db.connection import connect
 from bosh_mow.db.migrate import apply_migrations
-from bosh_mow.exams import planning
+from bosh_mow.exams import marking, planning
 from bosh_mow.grading.open_answers import grade_open, grade_with_fallback
 from bosh_mow.paths import default_data_folder
 from bosh_mow.study import claims, gradings
@@ -73,7 +73,7 @@ def main() -> None:
         apply_migrations(connection)
         gradings.resume_gradings(connection)  # those cut by the end of the app
         preparation.request_missing_exercises(connection)  # notions prepared before T3
-        planning.request_compositions(connection, date.today())  # evaluations (T7)
+        planning.catch_up(connection, date.today(), datetime.now(UTC))  # T7, T8
     # An open answer is graded at once by Claude, or by the local model when Claude
     # cannot (D6); Claude alone checks those gradings later, and judges the claims.
     claude = Gateway(ClaudeEngine(timeout_seconds=GRADING_TIMEOUT), folder.ai_log)
@@ -105,6 +105,7 @@ def main() -> None:
         gradings.VERIFY_TASK: gradings.verification_handler(check),
         claims.TASK: claims.claim_handler(check),
         planning.COMPOSE_TASK: planning.composition_handler(gateway),
+        marking.GRADE_TASK: marking.grading_handler(gateway),
     }
     start_worker(folder.database, handlers, threading.Event())
     start_server(api, port)

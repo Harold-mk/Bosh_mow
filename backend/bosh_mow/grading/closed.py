@@ -47,6 +47,11 @@ def grade_mcq(options: Sequence[Option], chosen: int | None) -> bool:
     return options[chosen - 1].correct
 
 
+def french_number(number: float) -> str:
+    """A value as T2 wrote it, in French: "4", "0,25", "6,67"."""
+    return repr(float(number)).removesuffix(".0").replace(".", ",")
+
+
 def parse_value(text: str) -> float | None:
     """The number given in an answer, None if it is not one. A comma or a point marks
     the decimals, spaces are ignored ("1 000"), a fraction is computed ("20/3") and a

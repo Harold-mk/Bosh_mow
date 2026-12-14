@@ -11,7 +11,7 @@ import threading
 from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +82,26 @@ def retry_now(connection: sqlite3.Connection, task_id: int) -> None:
     """Make a task that waits for its engine due at once (e.g. after a login)."""
     _update(connection, task_id, "not_before = NULL")
     wake_worker()
+
+
+def retry_failed(
+    connection: sqlite3.Connection, kind: str, key: str, today: date
+) -> None:
+    """Ask again, once a day at most, the tasks of a kind for an active subject that
+    failed before `today` (local time): of the tasks with the same `key` in their
+    input, the last one only."""
+    path = f"$.{key}"
+    rows = connection.execute(
+        "SELECT t.subject_id, t.input FROM ai_task t"
+        " JOIN subject s ON s.id = t.subject_id AND s.status = 'active'"
+        " WHERE t.kind = ? AND t.status = 'failed'"
+        " AND date(t.updated_at, 'localtime') < ? AND t.id = (SELECT MAX(id)"
+        " FROM ai_task WHERE kind = t.kind"
+        " AND json_extract(input, ?) = json_extract(t.input, ?))",
+        (kind, today.isoformat(), path, path),
+    ).fetchall()
+    for subject_id, data in rows:
+        add_task(connection, kind, json.loads(data), subject_id)
 
 
 def run_next_task(
