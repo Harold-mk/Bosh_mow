@@ -28,7 +28,15 @@ from bosh_mow.exams.repository import (
     asked_order,
     get_evaluation_questions,
 )
-from bosh_mow.exams.scoring import Graded, Results, Score, Status, results, to_review
+from bosh_mow.exams.scoring import (
+    Graded,
+    Results,
+    Score,
+    Status,
+    can_contest,
+    results,
+    to_review,
+)
 from bosh_mow.grading.closed import (
     french_number,
     grade_mcq,
@@ -96,6 +104,26 @@ class OptionView:
 
 
 @dataclass(frozen=True)
+class ContestPoint:
+    point: str  # a criterion, a step of the solution, or the answer itself
+    worth: int
+    met: bool  # after the contest
+    response: str  # Claude's, in French
+
+
+@dataclass(frozen=True)
+class ContestView:
+    """The contest of a question (T8)."""
+
+    status: str  # pending, accepted, maintained or failed
+    argument: str
+    added: int  # the points added
+    response: str | None  # Claude's answer to the argument, once judged
+    points: list[ContestPoint]  # each point re-examined
+    detail: str | None  # why it failed: it can then be contested again
+
+
+@dataclass(frozen=True)
 class QuestionResult:
     """A question of the copy, corrected."""
 
@@ -121,6 +149,8 @@ class QuestionResult:
     resource_id: int  # where its answer is (R4)
     first_page: int
     last_page: int
+    can_contest: bool  # without all its points, once, within 7 days (R22, T8)
+    contest: ContestView | None
 
 
 @dataclass(frozen=True)
@@ -208,11 +238,11 @@ def check_summary(answer: T8Summary) -> list[str]:
 def graded_questions(
     connection: sqlite3.Connection, evaluation_id: int
 ) -> list[Graded]:
-    """The questions of a graded copy, as the results count them; a question left
-    without an answer has no confidence."""
+    """The questions of a graded copy, as the results count them, with the points
+    added by contests; a question left without an answer has no confidence."""
     rows = connection.execute(
         "SELECT q.id, q.notion_id, n.chapter_id, q.level, q.objectives,"
-        " COALESCE(a.points, 0), q.points,"
+        " COALESCE(a.points, 0) + COALESCE(a.points_added, 0), q.points,"
         " CASE WHEN a.answered_at IS NOT NULL THEN a.confidence END, q.practical"
         " FROM evaluation_question q JOIN notion n ON n.id = q.notion_id"
         " LEFT JOIN evaluation_answer a ON a.question_id = q.id"
@@ -245,24 +275,34 @@ def graded_questions(
     ]
 
 
-def get_report(connection: sqlite3.Connection, evaluation_id: int) -> Report:
+def get_report(
+    connection: sqlite3.Connection, evaluation_id: int, now: datetime
+) -> Report:
     """A graded evaluation, as its result screen shows it (R23): the mistakes made
     while sure first (R10), then the questions in their order."""
     row = connection.execute(
-        "SELECT kind, attempt, summary FROM evaluation"
+        "SELECT kind, attempt, summary, graded_at FROM evaluation"
         " WHERE id = ? AND graded_at IS NOT NULL",
         (evaluation_id,),
     ).fetchone()
     if row is None:
         raise ValueError(f"Evaluation {evaluation_id} is not graded.")
-    kind, attempt, summary = row
+    kind, attempt, summary, graded_at = row
     graded = graded_questions(connection, evaluation_id)
     marked = results(graded)
     by_id = {question.question_id: question for question in graded}
     asked = get_evaluation_questions(connection, evaluation_id)
     given = _given(connection, evaluation_id)
     questions = [
-        _corrected(connection, number, question, by_id[question.id], given)
+        _corrected(
+            connection,
+            number,
+            question,
+            by_id[question.id],
+            given,
+            datetime.fromisoformat(graded_at),
+            now,
+        )
         for number, question in enumerate(asked, start=1)
     ]
     return Report(
@@ -307,7 +347,7 @@ def _grade(
         right = text is not None and grade_short(content["accepted"], text)
     else:
         assert text is not None
-        to_grade = OpenQuestion.of(_statement(question), content)
+        to_grade = OpenQuestion.of(full_statement(question), content)
         graded = grade_open(gateway, to_grade, text)
         met = [result.met for result in graded.criteria]
         # An open question: a point per criterion; the practical part: its steps.
@@ -320,7 +360,7 @@ def _grade(
     return (question.points if right else 0), None
 
 
-def _statement(question: EvaluationQuestion) -> str:
+def full_statement(question: EvaluationQuestion) -> str:
     """A question as Claude grades it: the practical test of an exam with its case and
     its data (R21)."""
     content = question.content
@@ -421,9 +461,14 @@ def _corrected(
     question: EvaluationQuestion,
     graded: Graded,
     given: dict[int, tuple[int | None, str | None, str | None, int | None]],
+    graded_at: datetime,
+    now: datetime,
 ) -> QuestionResult:
     content = question.content
     chosen, text, _, _ = given.get(question.id, (None, None, None, None))
+    contest = contest_of(connection, question.id)
+    contested = contest is not None and contest.status != "failed"
+    answered = chosen is not None or text is not None
     (grading_json,) = connection.execute(
         "SELECT grading FROM evaluation_answer WHERE question_id = ?", (question.id,)
     ).fetchone() or (None,)
@@ -471,6 +516,29 @@ def _corrected(
         resource_id,
         question.first_page,
         question.last_page,
+        answered and can_contest(graded, graded_at, now, contested),
+        contest,
+    )
+
+
+def contest_of(connection: sqlite3.Connection, question_id: int) -> ContestView | None:
+    """The contest of a question of a copy; None if it was never contested."""
+    row = connection.execute(
+        "SELECT contest_status, argument, points_added, contest"
+        " FROM evaluation_answer WHERE question_id = ? AND contest_status IS NOT NULL",
+        (question_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    status, argument, added, judged = row
+    judged = json.loads(judged) if judged else {}
+    return ContestView(
+        status,
+        argument,
+        added,
+        judged.get("response"),
+        [ContestPoint(**point) for point in judged.get("points", [])],
+        judged.get("detail"),
     )
 
 

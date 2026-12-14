@@ -109,7 +109,7 @@ def test_r23_the_results_of_a_copy(db: sqlite3.Connection, tmp_path: Path) -> No
     take(db, tmp_path)
     grade(db, tmp_path, OPEN, PRACTICAL, SUMMARY)
 
-    report = get_report(db, 1)
+    report = get_report(db, 1, HANDED_IN)
 
     assert (report.total.points, report.total.out_of, report.total.percent) == (
         8,
@@ -138,7 +138,7 @@ def test_r23_each_question_comes_with_its_correction(
     take(db, tmp_path)
     grade(db, tmp_path, OPEN, PRACTICAL, SUMMARY)
 
-    by_number = {q.number: q for q in get_report(db, 1).questions}
+    by_number = {q.number: q for q in get_report(db, 1, HANDED_IN).questions}
 
     explain = by_number[1]
     assert (explain.points, explain.out_of, explain.priority) == (2, 3, True)
@@ -214,7 +214,7 @@ def test_t8_the_mark_does_not_wait_for_a_summary_that_stays_invalid(
     grade(db, tmp_path, OPEN, PRACTICAL, long, long)
 
     assert get_exam(db, 1, HANDED_IN).state == "graded"
-    assert get_report(db, 1).summary is None
+    assert get_report(db, 1, HANDED_IN).summary is None
 
 
 def test_t8_a_summary_has_three_sentences_at_most() -> None:

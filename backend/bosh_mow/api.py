@@ -37,7 +37,8 @@ from bosh_mow.content.repository import (
 )
 from bosh_mow.db.connection import connect
 from bosh_mow.exams import taking
-from bosh_mow.exams.marking import Report, get_report
+from bosh_mow.exams.contests import contest
+from bosh_mow.exams.marking import ContestView, Report, contest_of, get_report
 from bosh_mow.exams.planning import Upcoming, catch_up, evaluations_to_come
 from bosh_mow.exams.taking import Exam, get_exam, hand_in, start_exam
 from bosh_mow.paths import DataFolder
@@ -475,7 +476,21 @@ def evaluation_result(evaluation_id: int, db: Database) -> Report:
     """The result of a copy graded (R23); 409 while its grading is pending."""
     if get_exam(db, evaluation_id, datetime.now(UTC)).state != "graded":
         raise HTTPException(409, "La correction est en attente.")
-    return get_report(db, evaluation_id)
+    return get_report(db, evaluation_id, datetime.now(UTC))
+
+
+@dataclass(frozen=True)
+class Argument:
+    text: str  # in the student's words
+
+
+@router.post("/evaluation-questions/{question_id}/contest", status_code=202)
+def contest_question(question_id: int, argument: Argument, db: Database) -> ContestView:
+    """Contester: Claude re-examines the question in the background (R22, T8)."""
+    contest(db, question_id, argument.text, datetime.now(UTC))
+    view = contest_of(db, question_id)
+    assert view is not None  # it was just made
+    return view
 
 
 # Studying: the day, the daily queue and a new notion (R6 to R18, R26, R27)

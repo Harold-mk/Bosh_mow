@@ -186,6 +186,20 @@ class T8Summary(BaseModel):
     summary: str  # in French, 3 sentences at most: what is solid, what to work first
 
 
+class T8Point(BaseModel):
+    """A point of a question re-examined after a contest, and why."""
+
+    met: bool
+    response: str  # in French, one or two sentences for the student
+
+
+class T8Contest(BaseModel):
+    """T8: a contest judged point by point; the app counts the points added."""
+
+    points: list[T8Point]  # one per point re-examined, in their order
+    response: str  # in French: the answer to the student's argument
+
+
 class T11Answer(BaseModel):
     """T11: the description of a page whose content is mostly in images."""
 

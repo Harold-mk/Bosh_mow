@@ -23,7 +23,7 @@ from bosh_mow.api import create_app
 from bosh_mow.content import preparation
 from bosh_mow.db.connection import connect
 from bosh_mow.db.migrate import apply_migrations
-from bosh_mow.exams import marking, planning
+from bosh_mow.exams import contests, marking, planning
 from bosh_mow.grading.open_answers import grade_open, grade_with_fallback
 from bosh_mow.paths import default_data_folder
 from bosh_mow.study import claims, gradings
@@ -106,6 +106,7 @@ def main() -> None:
         claims.TASK: claims.claim_handler(check),
         planning.COMPOSE_TASK: planning.composition_handler(gateway),
         marking.GRADE_TASK: marking.grading_handler(gateway),
+        contests.CONTEST_TASK: contests.contest_handler(gateway),
     }
     start_worker(folder.database, handlers, threading.Event())
     start_server(api, port)
