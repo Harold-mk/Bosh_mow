@@ -14,6 +14,13 @@ const PATHS = {
       <path d="M5 18a2 2 0 0 1 2-2h12" />
     </>
   ),
+  evaluation: (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V3h6v1" />
+      <path d="M9 13l2.2 2.2L15.2 11" />
+    </>
+  ),
   collapse: (
     <>
       <rect x="3.5" y="4.5" width="17" height="15" rx="3" />

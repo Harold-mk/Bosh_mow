@@ -1,0 +1,127 @@
+/* Mes évaluations: the next one, the list of a tab, then how they work. */
+.next-evaluation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+}
+
+.next-evaluation-text {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.next-evaluation-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.next-evaluation-text .chips {
+  margin-top: 4px;
+}
+
+.next-evaluation-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* A row: its day, what it is, then its mark and where it stands. */
+.evaluation-list {
+  padding: 6px 14px;
+}
+
+.evaluation-row {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr) minmax(150px, auto);
+  column-gap: 16px;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.evaluation-row + .evaluation-row {
+  border-top: 1px solid var(--color-line);
+}
+
+.evaluation-when,
+.evaluation-what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.evaluation-when .mono {
+  font-size: 13px;
+}
+
+.evaluation-what {
+  gap: 4px;
+}
+
+.evaluation-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.evaluation-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.evaluation-end {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.evaluation-end .mono {
+  font-size: 13px;
+}
+
+.evaluation-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.evaluation-status.current {
+  color: var(--color-text);
+}
+
+.evaluation-status.passed {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.evaluations-empty {
+  max-width: 640px;
+  line-height: 1.5;
+}
+
+.evaluations-how {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.evaluations-how-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 20px;
+  line-height: 1.5;
+}
+
+.evaluations-how strong {
+  font-weight: 600;
+}

@@ -494,6 +494,54 @@ export function reportQuestion(questionId: number): Promise<void> {
   return request('POST', `/questions/${questionId}/report`)
 }
 
+/** What an evaluation is (R19, R20, R24). */
+export type EvaluationKind = 'chapter' | 'midterm' | 'final' | 'retake' | 'retest'
+
+/** An evaluation to come, composed by Claude two days before its day (T7). */
+export type UpcomingEvaluation = {
+  id: number | null // null until its composition is asked
+  subject_id: number
+  subject: string
+  kind: EvaluationKind
+  attempt: number // 2 and more: a chapter's retake; 2: the retest at J+90
+  chapter_number: number | null // a chapter's own evaluation
+  chapter_title: string | null
+  day: string // YYYY-MM-DD, never in the past (R27)
+  minutes: number
+  questions: number // its practical part aside
+  practical: boolean // a solo problem, or a case with its data
+  ready: boolean // composed: it can be taken from its day
+  started: boolean // taken now: its clock runs, even app closed (R21)
+}
+
+/** An evaluation handed in, with its mark once Claude has graded it (T8, R23). */
+export type PastEvaluation = {
+  id: number
+  subject_id: number
+  subject: string
+  kind: EvaluationKind
+  attempt: number
+  chapter_number: number | null
+  chapter_title: string | null
+  day: string // YYYY-MM-DD, handed in
+  minutes: number
+  percent: number | null // null while Claude grades it
+  passed: boolean | null // 80 % (R19)
+  points_added: number // by its contests accepted
+  previous_percent: number | null // a retake: the mark of the evaluation it retakes
+  retake: 'planned' | 'done' | null // the retake that follows it (R19, R20)
+}
+
+/** The evaluations to come, by their day. */
+export function listEvaluations(): Promise<UpcomingEvaluation[]> {
+  return request('GET', '/evaluations')
+}
+
+/** The evaluations handed in, the latest first. */
+export function listPastEvaluations(): Promise<PastEvaluation[]> {
+  return request('GET', '/evaluations/past')
+}
+
 /** The message to show for an error caught from a call. */
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)

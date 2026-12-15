@@ -1,20 +1,31 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { getToday, messageOf, type Today } from '../../api.ts'
+import {
+  getToday,
+  listEvaluations,
+  messageOf,
+  type Today,
+  type UpcomingEvaluation,
+} from '../../api.ts'
 import { Icon } from '../../components/Icon.tsx'
 import { KeyFigure } from '../../components/KeyFigure.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
-import { dayLabel } from '../../format.ts'
+import { evaluationTitle, nextEvaluation, purpose } from '../../evaluations.ts'
+import { dayAndMonth, dayLabel, dayToCome, duration } from '../../format.ts'
+import './HomeScreen.css'
 
-/** Accueil: the day, and the button that starts the session. Only what exists is
- *  shown: the programme of the evening, evaluations and charts come later. */
+/** Accueil: the day, the button that starts the session, and the next evaluation.
+ *  Only what exists is shown: the programme of the evening and charts come later. */
 export function HomeScreen() {
   const [day, setDay] = useState<Today>()
+  const [next, setNext] = useState<UpcomingEvaluation>()
   const [error, setError] = useState<string>()
 
   useEffect(() => {
     getToday().then(setDay, (reason: unknown) => setError(messageOf(reason)))
+    // Only a card: if the evaluations cannot be read, Accueil shows none.
+    listEvaluations().then((evaluations) => setNext(nextEvaluation(evaluations)), () => {})
   }, [])
 
   const now = new Date()
@@ -46,7 +57,34 @@ export function HomeScreen() {
           <KeyFigure label="Jours réussis" value={day.successful_days} context={dayContext(day)} />
         </div>
       )}
+      {next && <NextEvaluation evaluation={next} />}
     </>
+  )
+}
+
+/** The next evaluation: its day first, then how it is taken and what it is for. */
+function NextEvaluation({ evaluation }: { evaluation: UpcomingEvaluation }) {
+  const [dayOfMonth, month] = dayAndMonth(evaluation.day)
+  const when = dayToCome(evaluation.day)
+  const taking = `${duration(evaluation.minutes)}, chronométrée, sans le cours.`
+  return (
+    <section className="card home-evaluation">
+      <h2>Prochaine évaluation</h2>
+      <span className="label">{evaluationTitle(evaluation, false)}</span>
+      <span className="home-evaluation-date mono">
+        <span className="home-evaluation-day">{dayOfMonth}</span>
+        <span className="home-evaluation-month">{month}</span>
+      </span>
+      <span>
+        {evaluation.started
+          ? 'Commencée : le temps court, même app fermée.'
+          : `${when.charAt(0).toUpperCase()}${when.slice(1)}. ${taking}`}
+      </span>
+      <span className="hint">{purpose(evaluation)}</span>
+      <Link to="/evaluations" className="button ghost home-evaluation-link">
+        Voir les évaluations
+      </Link>
+    </section>
   )
 }
 

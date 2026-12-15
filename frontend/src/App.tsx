@@ -4,6 +4,7 @@ import { getSettings, messageOf, type Settings } from './api.ts'
 import { Layout } from './components/Layout.tsx'
 import { Notice } from './components/Notice.tsx'
 import { ChapterScreen } from './screens/chapter/ChapterScreen.tsx'
+import { EvaluationsScreen } from './screens/evaluations/EvaluationsScreen.tsx'
 import { HomeScreen } from './screens/home/HomeScreen.tsx'
 import { NewSubjectScreen } from './screens/new-subject/NewSubjectScreen.tsx'
 import { NotionScreen } from './screens/notion/NotionScreen.tsx'
@@ -67,6 +68,7 @@ export function App() {
           <Route path="/matieres/:subjectId" element={<SubjectScreen />} />
           <Route path="/matieres/:subjectId/chapitres/:number" element={<ChapterScreen />} />
           <Route path="/lecteur/:resourceId" element={<ReaderScreen />} />
+          <Route path="/evaluations" element={<EvaluationsScreen />} />
         </Route>
         <Route path="*" element={<Navigate to="/accueil" replace />} />
       </Routes>

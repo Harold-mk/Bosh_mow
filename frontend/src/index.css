@@ -148,6 +148,26 @@ a:hover {
   min-width: 0;
 }
 
+/* Chips: a fact about an item, such as its kind or its length. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 /* Key figures, side by side, each as wide as the others. */
 .key-figures {
   display: grid;

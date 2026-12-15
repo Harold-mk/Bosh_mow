@@ -2,7 +2,7 @@ import './Segmented.css'
 
 type Props<T> = {
   label: string // what is chosen, for screen readers
-  options: { value: T; label: string }[]
+  options: { value: T; label: string; count?: number }[] // count: shown after the label
   value: T
   onChange: (value: T) => void
   small?: boolean
@@ -30,6 +30,7 @@ export function Segmented<T extends string | number>({
           onClick={() => onChange(option.value)}
         >
           {option.label}
+          {option.count !== undefined && <span className="segmented-count">{option.count}</span>}
         </button>
       ))}
     </div>

@@ -27,6 +27,32 @@ export function longDate(isoDate: string): string {
   return formatDate(isoDate, 'long')
 }
 
+/** A calendar date 'YYYY-MM-DD' with its day of the week: "samedi 21 novembre", or
+ *  "sam. 21 nov." when `short`; with the year if it is not this one. */
+export function weekdayDate(isoDate: string, short = false): string {
+  const date = localDate(isoDate)
+  return new Intl.DateTimeFormat('fr-FR', {
+    weekday: short ? 'short' : 'long',
+    day: 'numeric',
+    month: short ? 'short' : 'long',
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  }).format(date)
+}
+
+/** A day to come: "aujourd'hui", "demain", or "samedi 21 novembre". */
+export function dayToCome(isoDate: string): string {
+  const days = daysUntil(isoDate)
+  if (days <= 0) return "aujourd'hui"
+  return days === 1 ? 'demain' : weekdayDate(isoDate)
+}
+
+/** The day of the month and the month of a calendar date: ["21", "nov."]. */
+export function dayAndMonth(isoDate: string): [string, string] {
+  const date = localDate(isoDate)
+  const month = new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(date)
+  return [String(date.getDate()), month]
+}
+
 /** A day as "Mardi 25 novembre". */
 export function dayLabel(moment: Date): string {
   const text = new Intl.DateTimeFormat('fr-FR', {

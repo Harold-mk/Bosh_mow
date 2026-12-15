@@ -38,6 +38,7 @@ from bosh_mow.content.repository import (
 from bosh_mow.db.connection import connect
 from bosh_mow.exams import taking
 from bosh_mow.exams.contests import contest
+from bosh_mow.exams.history import Past, past_evaluations
 from bosh_mow.exams.marking import ContestView, Report, contest_of, get_report
 from bosh_mow.exams.planning import Upcoming, catch_up, evaluations_to_come
 from bosh_mow.exams.taking import Exam, get_exam, hand_in, start_exam
@@ -429,6 +430,14 @@ def evaluations(db: Database) -> list[Upcoming]:
     two days away or closer are composed by Claude in the background (T7)."""
     catch_up(db, date.today(), datetime.now(UTC))
     return evaluations_to_come(db, date.today())
+
+
+@router.get("/evaluations/past")
+def evaluations_past(db: Database) -> list[Past]:
+    """The evaluations handed in, the latest first, with their mark once graded
+    (R23)."""
+    catch_up(db, date.today(), datetime.now(UTC))
+    return past_evaluations(db)
 
 
 @router.get("/evaluations/{evaluation_id}")

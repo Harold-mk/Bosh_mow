@@ -8,6 +8,7 @@ const ENTRIES: { to: string; label: string; icon: IconName }[] = [
   { to: '/accueil', label: 'Accueil', icon: 'home' },
   { to: '/session', label: 'Session', icon: 'session' },
   { to: '/matieres', label: 'Cours', icon: 'course' },
+  { to: '/evaluations', label: 'Évaluations', icon: 'evaluation' },
 ]
 
 type Props = {
