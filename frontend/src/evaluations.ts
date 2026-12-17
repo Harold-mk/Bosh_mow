@@ -15,6 +15,17 @@ export function kindLabel({ kind, attempt }: Named): string {
   return { midterm: 'Mi-parcours', final: 'Examen final', retake: 'Rattrapage' }[kind]
 }
 
+/** Its kind, in full: "Évaluation de chapitre", "Examen final", "Retest à 90 jours"… */
+export function kindTitle({ kind, attempt }: Named): string {
+  if (kind === 'chapter') return attempt > 1 ? 'Rattrapage du chapitre' : 'Évaluation de chapitre'
+  if (kind === 'retest') return attempt > 1 ? 'Retest à 90 jours' : 'Retest à 30 jours'
+  return {
+    midterm: 'Examen à mi-parcours',
+    final: 'Examen final',
+    retake: "Rattrapage de l'examen final",
+  }[kind]
+}
+
 /** "Statistiques · chapitre 3, Variables aléatoires", or without the title of the
  *  chapter: "Statistiques · chapitre 3". */
 export function evaluationTitle(evaluation: Named, withChapterTitle = true): string {

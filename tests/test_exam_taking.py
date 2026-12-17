@@ -68,6 +68,47 @@ def test_r21_an_evaluation_starts_once_from_its_day_and_is_timed(
         start_exam(db, 1, DAY, START)
 
 
+def test_r21_its_intro_says_what_it_is_on_and_what_it_is_worth(
+    db: sqlite3.Connection, tmp_path: Path
+) -> None:
+    composed_exam(db, tmp_path)
+
+    exam = get_exam(db, 1, START)
+
+    assert (exam.subject, exam.chapter_number, exam.chapter_title) == (
+        "Statistiques",
+        2,
+        "Quartiles",
+    )
+    # 3 for the open answer, 1 for each of the 6 others, 4 for its solo problem.
+    assert (exam.points, exam.practical_points) == (13, 4)
+    assert not exam.early  # a chapter's evaluation is only on its chapter
+
+
+def test_a_final_composed_before_the_end_of_the_study_says_so(
+    db: sqlite3.Connection,
+) -> None:
+    """Only the notions studied are asked, even by an early final: its intro says so."""
+    _, notions = chapter_studied(db)
+    (first,) = db.execute(
+        "SELECT id FROM notion WHERE id NOT IN (?, ?)", notions
+    ).fetchone()
+    studied_on(db, [first, *notions], "2026-12-01", "2026-12-01", "2026-12-03")
+    db.execute(
+        "INSERT INTO evaluation (subject_id, kind, day, minutes, created_at) VALUES"
+        " (1, 'final', '2027-01-08', 120, '2026-12-02T12:00:00Z'),"
+        " (1, 'final', '2027-01-08', 120, '2026-12-04T12:00:00Z')"
+    )
+    db.commit()
+
+    early, complete = get_exam(db, 1, START), get_exam(db, 2, START)
+
+    assert early.early  # a notion was studied after its composition
+    assert not complete.early
+    assert (complete.subject, complete.chapter_number) == ("Statistiques", None)
+    assert (complete.points, complete.practical_points) == (0, 0)  # not composed
+
+
 def test_an_evaluation_being_composed_cannot_start(db: sqlite3.Connection) -> None:
     _, notions = chapter_studied(db)
     studied_on(db, notions, "2026-12-01", "2026-12-03")

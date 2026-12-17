@@ -56,11 +56,17 @@ class Exam:
     id: int
     kind: Kind
     attempt: int
+    subject: str
+    chapter_number: int | None  # a chapter's own evaluation
+    chapter_title: str | None
     day: date  # the day it can be taken from
     minutes: int
     state: State
     count: int  # its questions, its practical part included, once composed
     practical: bool
+    points: int  # its rubric, once composed (R22)
+    practical_points: int  # those of its practical part; 0 without
+    early: bool  # a final composed before all was studied: only that is asked
     seconds_left: int | None  # while it is taken
     questions: list[ExamQuestion]  # while it is taken
     answers: list[GivenAnswer]  # while it is taken
@@ -71,13 +77,16 @@ def get_exam(connection: sqlite3.Connection, evaluation_id: int, now: datetime) 
     copy whose time is up is handed in first."""
     hand_in_late(connection, now)
     row = connection.execute(
-        "SELECT kind, attempt, day, minutes, started_at, handed_in_at, graded_at"
-        " FROM evaluation WHERE id = ?",
+        "SELECT e.kind, e.attempt, s.name, c.number, c.title, e.day, e.minutes,"
+        " e.started_at, e.handed_in_at, e.graded_at"
+        " FROM evaluation e JOIN subject s ON s.id = e.subject_id"
+        " LEFT JOIN chapter c ON c.id = e.chapter_id WHERE e.id = ?",
         (evaluation_id,),
     ).fetchone()
     if row is None:
         raise ValueError(f"Evaluation {evaluation_id} does not exist.")
-    kind, attempt, day, minutes, started, handed_in, graded = row
+    kind, attempt, subject, number, title, day, minutes = row[:7]
+    started, handed_in, graded = row[7:]
     asked = get_evaluation_questions(connection, evaluation_id)
     state: State
     if graded:
@@ -93,11 +102,17 @@ def get_exam(connection: sqlite3.Connection, evaluation_id: int, now: datetime) 
         evaluation_id,
         kind,
         attempt,
+        subject,
+        number,
+        title,
         date.fromisoformat(day),
         minutes,
         state,
         len(asked),
         any(question.practical for question in asked),
+        sum(question.points for question in asked),
+        sum(question.points for question in asked if question.practical),
+        kind == "final" and _early(connection, evaluation_id),
         _seconds_left(started, minutes, now) if taking else None,
         [_to_ask(number, question) for number, question in enumerate(asked, start=1)]
         if taking
@@ -197,6 +212,20 @@ def _hand_in(connection: sqlite3.Connection, evaluation_id: int, at: datetime) -
             (_iso(at), evaluation_id),
         )
     add_task(connection, GRADE_TASK, {"evaluation_id": evaluation_id}, subject_id)
+
+
+def _early(connection: sqlite3.Connection, evaluation_id: int) -> bool:
+    """Whether an evaluation was composed before every notion of its subject was
+    studied, or before each of its chapters was split into notions."""
+    (early,) = connection.execute(
+        "SELECT EXISTS (SELECT 1 FROM evaluation e"
+        " JOIN chapter c ON c.subject_id = e.subject_id"
+        " LEFT JOIN notion n ON n.chapter_id = c.id"
+        " WHERE e.id = ? AND (n.id IS NULL OR n.studied_at IS NULL"
+        " OR n.studied_at > e.created_at))",
+        (evaluation_id,),
+    ).fetchone()
+    return bool(early)
 
 
 def _to_ask(number: int, question: EvaluationQuestion) -> ExamQuestion:

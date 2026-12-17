@@ -532,6 +532,68 @@ export type PastEvaluation = {
   retake: 'planned' | 'done' | null // the retake that follows it (R19, R20)
 }
 
+/** A question of an evaluation as it is asked: without its correction (R21). */
+export type ExamQuestion = {
+  id: number
+  number: number // its place in the evaluation, from 1
+  format: 'mcq' | 'value' | 'short' | 'open'
+  statement: string // in English (R5)
+  options: OptionToAsk[] // an MCQ: in an order drawn once for the question
+  points: number // its rubric (R22)
+  practical: boolean // its solo problem, or the practical test of an exam
+  case: string | null // the practical test of an exam: its situation…
+  data: string | null // … and its data (R21)
+}
+
+/** An answer of the copy, saved as soon as it is given. */
+export type ExamAnswer = {
+  question_id: number
+  chosen_option: number | null // an MCQ, from 1
+  text: string | null // the other formats
+  confidence: Confidence | null // given or not, it never blocks
+}
+
+/** An evaluation before, during and after its taking (R21). */
+export type Exam = {
+  id: number
+  kind: EvaluationKind
+  attempt: number
+  subject: string
+  chapter_number: number | null
+  chapter_title: string | null
+  day: string // YYYY-MM-DD, the day it can be taken from
+  minutes: number
+  state: 'composing' | 'ready' | 'started' | 'handed_in' | 'graded'
+  count: number // its questions, its practical part included, once composed
+  practical: boolean
+  points: number // its rubric, once composed
+  practical_points: number // those of its practical part; 0 without
+  early: boolean // a final composed before all was studied: only that is asked
+  seconds_left: number | null // while it is taken
+  questions: ExamQuestion[] // while it is taken
+  answers: ExamAnswer[] // while it is taken
+}
+
+export function getExam(evaluationId: number): Promise<Exam> {
+  return request('GET', `/evaluations/${evaluationId}`)
+}
+
+/** Start an evaluation: its clock runs from now, even with the app closed. */
+export function startExam(evaluationId: number): Promise<Exam> {
+  return request('POST', `/evaluations/${evaluationId}/start`)
+}
+
+/** Save an answer as it stands; both null leaves the question unanswered. */
+export function saveExamAnswer(answer: ExamAnswer): Promise<void> {
+  const { question_id, ...given } = answer
+  return request('PUT', `/evaluation-questions/${question_id}/answer`, given)
+}
+
+/** Hand in the copy: Claude grades it in the background (T8). */
+export function handInExam(evaluationId: number): Promise<Exam> {
+  return request('POST', `/evaluations/${evaluationId}/hand-in`)
+}
+
 /** The evaluations to come, by their day. */
 export function listEvaluations(): Promise<UpcomingEvaluation[]> {
   return request('GET', '/evaluations')

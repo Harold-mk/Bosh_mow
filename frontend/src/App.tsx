@@ -5,6 +5,7 @@ import { Layout } from './components/Layout.tsx'
 import { Notice } from './components/Notice.tsx'
 import { ChapterScreen } from './screens/chapter/ChapterScreen.tsx'
 import { EvaluationsScreen } from './screens/evaluations/EvaluationsScreen.tsx'
+import { ExamScreen } from './screens/exam/ExamScreen.tsx'
 import { HomeScreen } from './screens/home/HomeScreen.tsx'
 import { NewSubjectScreen } from './screens/new-subject/NewSubjectScreen.tsx'
 import { NotionScreen } from './screens/notion/NotionScreen.tsx'
@@ -53,6 +54,8 @@ export function App() {
         <Route path="/session" element={guarded(<SessionScreen />)} />
         <Route path="/notion" element={guarded(<NotionScreen />)} />
         <Route path="/notion/:notionId" element={guarded(<NotionScreen />)} />
+        {/* An evaluation too: timed, without the course nor the assistant (R21). */}
+        <Route path="/evaluations/:evaluationId" element={guarded(<ExamScreen />)} />
         <Route
           element={
             settings ? (
