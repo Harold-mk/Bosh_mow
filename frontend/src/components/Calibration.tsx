@@ -8,10 +8,18 @@ const CONFIDENCES: { confidence: Confidence; name: string; dots: number }[] = [
   { confidence: 'guess', name: 'Au hasard', dots: 1 },
 ]
 
+type Props = {
+  lines: CalibrationLine[]
+  sentence?: string // what they say, once there are enough answers
+  counted?: boolean // "12 / 14" rather than a percent: a session has few answers
+}
+
 /** Calibrage de ta confiance: how often each confidence is right (R6). */
-export function Calibration({ lines, sentence }: { lines: CalibrationLine[]; sentence?: string }) {
+export function Calibration({ lines, sentence, counted = false }: Props) {
+  const rate = (line: CalibrationLine) =>
+    counted ? `${line.right} / ${line.given}` : `${line.percent} %`
   return (
-    <section className="card calibration">
+    <section className={counted ? 'card calibration counted' : 'card calibration'}>
       <div className="calibration-head">
         <h2>Calibrage de ta confiance</h2>
         <span className="hint">réponses justes</span>
@@ -29,7 +37,7 @@ export function Calibration({ lines, sentence }: { lines: CalibrationLine[]; sen
               {name}
             </span>
             <DotBar percent={line?.percent ?? 0} />
-            <span className="mono">{line ? `${line.percent} %` : '—'}</span>
+            <span className="mono">{line ? rate(line) : '—'}</span>
           </div>
         )
       })}

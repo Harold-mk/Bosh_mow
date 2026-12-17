@@ -1,9 +1,9 @@
 import { Link, NavLink } from 'react-router'
 import { Logo, Wordmark } from './Brand.tsx'
 import { Icon, type IconName } from './Icon.tsx'
+import { MINIMUM_MINUTES } from '../study.ts'
 import './Sidebar.css'
 
-const MINIMUM_MINUTES = 15 // R12
 const ENTRIES: { to: string; label: string; icon: IconName }[] = [
   { to: '/accueil', label: 'Accueil', icon: 'home' },
   { to: '/session', label: 'Session', icon: 'session' },

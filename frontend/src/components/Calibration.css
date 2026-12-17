@@ -26,6 +26,10 @@
   height: 32px;
 }
 
+.calibration.counted .calibration-line {
+  grid-template-columns: 104px minmax(0, 1fr) 64px;
+}
+
 .calibration-line > .mono {
   font-size: 12.5px;
   text-align: right;

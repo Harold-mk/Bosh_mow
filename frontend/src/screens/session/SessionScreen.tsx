@@ -21,6 +21,7 @@ import { setFullscreen } from '../../fullscreen.ts'
 import { SESSION_SECONDS } from '../../study.ts'
 import { ReaderOverlay } from '../reader/ReaderOverlay.tsx'
 import { AwayCheck } from './AwayCheck.tsx'
+import { Bilan, type Sitting } from './Bilan.tsx'
 import { Chrono, Progress } from './Chrono.tsx'
 import { ExerciseCard } from './ExerciseCard.tsx'
 import { FocusHeader } from './FocusHeader.tsx'
@@ -32,14 +33,7 @@ import {
   QuestionCard,
   validated,
 } from './QuestionCard.tsx'
-import {
-  leaving,
-  type Result,
-  Review,
-  resultOf,
-  withClaim,
-  withGrading,
-} from './Review.tsx'
+import { leaving, type Result, resultOf, withClaim, withGrading } from './Review.tsx'
 import './SessionScreen.css'
 import { ThoughtSorting } from './ThoughtSorting.tsx'
 
@@ -200,13 +194,53 @@ export function SessionScreen() {
       : 'Terminer la file du jour'
     : 'Question suivante'
 
+  if (phase.kind === 'ended' && session) {
+    const end = queueEnd(phase.ending, phase.rest, phase.minimumDone, minimum, notion)
+    const sitting: Sitting = { sessions: [session.id], results }
+    const home = (primary: boolean) => (
+      <Link to="/accueil" className={`button ${primary ? 'primary' : 'ghost'}`}>
+        Retour à l'accueil
+      </Link>
+    )
+    // The sitting goes on in full screen: the notion does not ask for the box again.
+    const go = (primary: boolean) => (
+      <Link
+        to="/notion"
+        state={{ focused: true, sitting }}
+        className={`button ${primary ? 'primary' : 'ghost'}`}
+      >
+        Continuer avec une notion
+      </Link>
+    )
+    return (
+      <div className="focus">
+        <FocusHeader label={title} />
+        <Bilan
+          sitting={sitting}
+          label={end.label}
+          title={end.title}
+          intro={end.text}
+          actions={
+            notion ? (
+              <>
+                {minimum ? go(false) : home(false)}
+                {minimum ? home(true) : go(true)}
+              </>
+            ) : (
+              home(true)
+            )
+          }
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="focus">
       <FocusHeader
         label={title}
         action={
-          phase.kind !== 'sorting' &&
-          phase.kind !== 'ended' && (
+          phase.kind !== 'sorting' && (
             <button type="button" className="button ghost" disabled={busy} onClick={later}>
               {session ? 'Terminer plus tard' : "Retour à l'accueil"}
             </button>
@@ -282,16 +316,6 @@ export function SessionScreen() {
           {phase.kind === 'sorting' && (
             <ThoughtSorting thoughts={phase.thoughts} busy={busy} onDecide={decide} />
           )}
-          {phase.kind === 'ended' && (
-            <Ended
-              ending={phase.ending}
-              rest={phase.rest}
-              minimumDone={phase.minimumDone}
-              minimum={minimum}
-              notion={notion}
-              results={results}
-            />
-          )}
         </section>
         {day && (session || due > 0) && (
           <aside className="card session-side" aria-label="Chrono et progression">
@@ -351,61 +375,33 @@ function NothingDue({ notion }: { notion: NotionToStudy | null }) {
   )
 }
 
-type EndedProps = {
-  ending: Ending
-  rest: number // the questions still due: they come back tomorrow (R12, R27)
-  minimumDone: boolean
-  minimum: boolean
-  notion: NotionToStudy | null
-  results: Result[] // the answers of the session, reviewed (R10)
-}
-
-/** The end of the queue: the minimum of the day, the questions to review, then a new
- *  notion if one is ready. */
-function Ended({ ending, rest, minimumDone, minimum, notion, results }: EndedProps) {
+/** The end of the queue, above its report: the questions left, the minimum of the
+ *  day, and what can come next. */
+function queueEnd(
+  ending: Ending,
+  rest: number, // the questions still due: they come back tomorrow (R12, R27)
+  minimumDone: boolean,
+  minimum: boolean,
+  notion: NotionToStudy | null,
+): { label: string; title: string; text: string } {
   const timeUp = ending === 'time'
   const back =
     rest > 0
       ? `${count(rest, 'question')} ${rest > 1 ? 'reviendront' : 'reviendra'} demain, sans retard compté. `
       : ''
   const reached = minimumDone ? 'Le minimum du jour est atteint' : ''
-  let label: string
-  let title: string
-  let text: string
   if (minimum) {
-    label = timeUp ? 'Temps écoulé' : 'Séance minimum terminée'
-    title = reached || 'La séance est terminée'
-    text = `${back}Tu peux t'arrêter là.${notion ? " Si tu as de l'élan, une notion te prend environ 30 minutes." : ''}`
-  } else {
-    label = timeUp ? 'Temps écoulé' : 'File du jour terminée'
-    title = timeUp ? 'Le temps de la file du jour est écoulé' : 'La file du jour est faite'
-    text = back + (reached && `${reached}${notion ? " : la suite de la séance, c'est une notion nouvelle." : '.'}`)
+    return {
+      label: timeUp ? 'Temps écoulé' : 'Séance minimum terminée',
+      title: reached || 'La séance est terminée',
+      text: `${back}Tu peux t'arrêter là.${notion ? " Si tu as de l'élan, une notion te prend environ 30 minutes." : ''}`,
+    }
   }
-  const stop = (primary: boolean) => (
-    <Link to="/accueil" className={`button ${primary ? 'primary' : 'ghost'}`}>
-      Arrêter
-    </Link>
-  )
-  // The session goes on in full screen: the notion does not ask for the box again.
-  const go = (primary: boolean) => (
-    <Link
-      to="/notion"
-      state={{ focused: true }}
-      className={`button ${primary ? 'primary' : 'ghost'}`}
-    >
-      Continuer avec une notion
-    </Link>
-  )
-  return (
-    <div className="ended">
-      <span className="label">{label}</span>
-      <h1>{title}</h1>
-      {text && <p>{text}</p>}
-      <Review results={results} />
-      <div className="actions">
-        {minimum || !notion ? stop(true) : go(true)}
-        {notion && (minimum ? go(false) : stop(false))}
-      </div>
-    </div>
-  )
+  return {
+    label: timeUp ? 'Temps écoulé' : 'File du jour terminée',
+    title: timeUp ? 'Le temps de la file du jour est écoulé' : 'La file du jour est faite',
+    text:
+      back +
+      (reached && `${reached}${notion ? " : la suite de la séance, c'est une notion nouvelle." : '.'}`),
+  }
 }

@@ -1,0 +1,131 @@
+/* Bilan de session (docs/maquettes/Bilan): the title and its buttons, the key figures,
+   then the cards in rows of two. */
+.focus-main.bilan {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.bilan-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 4px 4px 0;
+}
+
+.bilan-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 720px;
+}
+
+.bilan-titles p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.bilan-head .actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bilan-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.bilan-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bilan-section-head .hint {
+  font-weight: 500;
+}
+
+/* À revoir: the review of the answers, hidden when it has nothing to show. */
+.bilan-review {
+  flex: 3 1 360px;
+}
+
+.bilan-review:empty {
+  display: none;
+}
+
+.bilan-notions {
+  flex: 2 1 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bilan-notion {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+}
+
+.bilan-notion + .bilan-notion {
+  border-top: 1px solid var(--color-line);
+}
+
+.bilan-notion-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bilan-notion-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 500;
+}
+
+.bilan-notion-line > .mono {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.bilan-row > .calibration {
+  flex: 2 1 300px;
+}
+
+.bilan-next {
+  flex: 3 1 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bilan-next ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bilan-next li {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
+}
+
+.bilan-next li + li {
+  border-top: 1px solid var(--color-line);
+}
+
+.bilan-next li > .mono {
+  font-size: 12px;
+}

@@ -19,6 +19,7 @@ import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { setFullscreen } from '../../fullscreen.ts'
 import { AwayCheck } from '../session/AwayCheck.tsx'
+import { Bilan, type Sitting } from '../session/Bilan.tsx'
 import { Chrono } from '../session/Chrono.tsx'
 import { ExerciseCard } from '../session/ExerciseCard.tsx'
 import { FocusHeader } from '../session/FocusHeader.tsx'
@@ -78,6 +79,7 @@ type Phase =
   | { kind: 'reading' }
   | { kind: 'sorting'; thoughts: Thought[]; ending: 'done' | 'later' } // R17
   | { kind: 'pause'; next: NotionToStudy | null } // R15
+  | { kind: 'report' } // the Bilan of the sitting
 
 /** A pretest answered: its correction waits for the reading. */
 type Pretested = { question: QuestionToAsk; answered: Answered }
@@ -91,12 +93,16 @@ export function NotionScreen() {
   const navigate = useNavigate()
   const { notionId } = useParams()
   // Coming from the end of the queue, the session already runs in full screen.
-  const focused = (useLocation().state as { focused?: boolean } | null)?.focused ?? false
+  const arriving = useLocation().state as { focused?: boolean; sitting?: Sitting } | null
+  const focused = arriving?.focused ?? false
+  // The sitting so far: its sessions, and its answers for the review at its end.
+  const [sessions, setSessions] = useState<number[]>(() => arriving?.sitting?.sessions ?? [])
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
   const [study, setStudy] = useState<NotionSession>()
   const [pages, setPages] = useState<PageText[]>([])
   const [pretested, setPretested] = useState<Pretested[]>([])
-  const [results, setResults] = useState<Result[]>([]) // of the notion, reviewed (R10)
+  const [results, setResults] = useState<Result[]>(() => arriving?.sitting?.results ?? [])
+  const [from, setFrom] = useState(0) // where the answers of the notion begin (R10)
   const [rank, setRank] = useState(0) // notions begun on this screen
   const [step, setStep] = useState<Step>('pretest')
   const [stepStart, setStepStart] = useState(() => Date.now())
@@ -161,7 +167,7 @@ export function NotionScreen() {
       setPages(await getNotionPages(notion.id))
       setStudy(started)
       setPretested([])
-      setResults([])
+      setFrom(results.length)
       setRank((n) => n + 1)
       await enter(started, 'warmup')
     })
@@ -223,6 +229,7 @@ export function NotionScreen() {
 
   async function close(started: NotionSession, ending: 'done' | 'later') {
     await endSession(started.session_id, ending === 'done') // done: the notion is studied
+    setSessions((done) => [...done, started.session_id])
     if (ending === 'later') {
       navigate('/accueil')
       return
@@ -263,6 +270,24 @@ export function NotionScreen() {
     'pause',
   ]
   const current = steps.indexOf(step)
+
+  if (phase.kind === 'report') {
+    return (
+      <div className="focus">
+        <FocusHeader label="Séance terminée" />
+        <Bilan
+          sitting={{ sessions, results }}
+          label="Bilan de session"
+          title="Séance terminée"
+          actions={
+            <Link to="/accueil" className="button primary">
+              Retour à l'accueil
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="focus">
@@ -409,10 +434,10 @@ export function NotionScreen() {
           {phase.kind === 'pause' && (
             <Pause
               next={phase.next}
-              results={results}
+              results={results.slice(from)}
               busy={busy}
               onShorten={() => phase.next && begin(phase.next)}
-              onStop={() => navigate('/accueil')}
+              onStop={() => setPhase({ kind: 'report' })}
             />
           )}
         </section>
