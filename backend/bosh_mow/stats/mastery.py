@@ -2,16 +2,19 @@
 
 A question is proven once it is right at least once 7 days or more after its previous
 answer: it was remembered, not just recalled minutes after reading. A notion is mastered
-when all its review questions are proven.
+when all its review questions are proven. A subject is cut into notions one chapter at a
+time: each chapter weighs its pages, and one not cut yet counts as nothing mastered.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from fractions import Fraction
 
 from bosh_mow.study.repository import Confidence
 
 PROOF_DAYS = 7  # R29, proposed: to adjust with use
+MASTERED = 80  # %: the threshold of mastery
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,27 @@ class Rate:
         return self.right * 100 // self.given if self.given else 0
 
 
+@dataclass(frozen=True)
+class ChapterProgress:
+    pages: int
+    notions: int  # 0: not cut into notions yet
+    mastered: int  # of its notions
+
+
+@dataclass(frozen=True)
+class SubjectMastery:
+    percent: int  # rounded down
+    mastered: int  # notions
+    notions: int  # those of the chapters cut so far
+    chapters_cut: int
+    chapters: int
+
+    @property
+    def reached(self) -> bool:
+        """Mastered: 80 % once every chapter is cut, so that it is the whole subject."""
+        return self.chapters_cut == self.chapters > 0 and self.percent >= MASTERED
+
+
 def proven(answers: Iterable[Answered]) -> set[int]:
     """The questions right at least once 7 days or more after their previous answer."""
     found: set[int] = set()
@@ -54,6 +78,28 @@ def mastered_notions(
         for notion_id, of_notion in questions.items()
         if of_notion and all(question in proven_questions for question in of_notion)
     }
+
+
+def subject_mastery(chapters: Sequence[ChapterProgress]) -> SubjectMastery:
+    """How much of a subject is mastered: each chapter weighs its pages, the part of
+    its notions mastered counts, and a chapter not cut yet counts as nothing."""
+    pages = sum(chapter.pages for chapter in chapters)
+    weighed = sum(
+        (
+            Fraction(chapter.pages * chapter.mastered, chapter.notions)
+            for chapter in chapters
+            if chapter.notions
+        ),
+        Fraction(0),
+    )
+    cut = [chapter for chapter in chapters if chapter.notions]
+    return SubjectMastery(
+        int(weighed * 100 // pages) if pages else 0,
+        sum(chapter.mastered for chapter in cut),
+        sum(chapter.notions for chapter in cut),
+        len(cut),
+        len(chapters),
+    )
 
 
 def retention(answers: Iterable[Answered]) -> Rate:

@@ -2,7 +2,7 @@
 reviews to come of a session report, from the history alone (R28)."""
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
@@ -38,6 +38,15 @@ class StudyTime:
 
 
 @dataclass(frozen=True)
+class SubjectTime:
+    """A session, as its time is shared between the subjects."""
+
+    seconds: int
+    notion_subject: int | None  # a notion: all its time goes to its subject
+    answering: Mapping[int, int]  # the daily queue: the seconds answering, by subject
+
+
+@dataclass(frozen=True)
 class Due:
     """Questions of a session coming back: on a day of the week to come, or in about a
     number of weeks."""
@@ -68,6 +77,22 @@ def study_minutes(sittings: Iterable[Sitting]) -> dict[date, StudyTime]:
         day: StudyTime(of_day["queue"] // 60, of_day["notion"] // 60)
         for day, of_day in seconds.items()
     }
+
+
+def time_by_subject(sessions: Iterable[SubjectTime]) -> dict[int, int]:
+    """The seconds of study of each subject: a notion's to its subject; the daily
+    queue mixes the subjects (R9), so its time is shared as the time spent answering."""
+    seconds: defaultdict[int, int] = defaultdict(int)
+    for session in sessions:
+        if session.notion_subject is not None:
+            seconds[session.notion_subject] += session.seconds
+            continue
+        answering = sum(session.answering.values())
+        if not answering:  # no answer, or none that took a second
+            continue
+        for subject_id, spent in session.answering.items():
+            seconds[subject_id] += session.seconds * spent // answering
+    return dict(seconds)
 
 
 def period_start(period: Period, first_day: date | None, today: date) -> date:

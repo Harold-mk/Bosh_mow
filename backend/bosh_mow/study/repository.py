@@ -119,10 +119,15 @@ def start_session(
 
 
 def minutes_studied(connection: sqlite3.Connection, day: date) -> int:
-    """The minutes of the sessions of a day that have ended."""
+    """The minutes of the sessions of a day: each until its end, or until its last
+    answer when the app was closed first (as the statistics count them)."""
     (seconds,) = connection.execute(
-        "SELECT COALESCE(SUM(unixepoch(ended_at) - unixepoch(started_at)), 0)"
-        " FROM study_session WHERE day = ? AND ended_at IS NOT NULL",
+        """
+        SELECT COALESCE(SUM(unixepoch(COALESCE(ended_at,
+            (SELECT MAX(answered_at) FROM answer WHERE session_id = s.id), started_at))
+            - unixepoch(started_at)), 0)
+        FROM study_session s WHERE day = ?
+        """,
         (day.isoformat(),),
     ).fetchone()
     return seconds // 60

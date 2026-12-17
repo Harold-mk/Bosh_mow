@@ -3,7 +3,16 @@ the answers alone (R28)."""
 
 from datetime import date, timedelta
 
-from bosh_mow.stats.mastery import Answered, Rate, mastered_notions, proven, retention
+from bosh_mow.stats.mastery import (
+    Answered,
+    ChapterProgress,
+    Rate,
+    SubjectMastery,
+    mastered_notions,
+    proven,
+    retention,
+    subject_mastery,
+)
 
 DAY0 = date(2026, 11, 2)
 
@@ -62,3 +71,25 @@ def test_the_retention_counts_the_answers_given_7_days_after_the_previous() -> N
 def test_a_rate_is_rounded_down_and_is_0_without_answers() -> None:
     assert Rate(6, 7).percent == 85
     assert Rate(0, 0).percent == 0
+
+
+def test_each_chapter_weighs_its_pages_and_one_not_cut_yet_counts_nothing() -> None:
+    chapters = [ChapterProgress(10, 4, 2), ChapterProgress(30, 0, 0)]
+
+    assert subject_mastery(chapters) == SubjectMastery(12, 2, 4, 1, 2)
+
+
+def test_a_subject_is_mastered_from_80_percent_once_every_chapter_is_cut() -> None:
+    mastery = subject_mastery([ChapterProgress(50, 5, 5), ChapterProgress(50, 5, 3)])
+
+    assert (mastery.percent, mastery.reached) == (80, True)
+
+
+def test_a_chapter_not_cut_yet_keeps_the_subject_from_being_mastered() -> None:
+    mastery = subject_mastery([ChapterProgress(90, 10, 10), ChapterProgress(10, 0, 0)])
+
+    assert (mastery.percent, mastery.reached) == (90, False)
+
+
+def test_a_subject_without_pages_is_not_mastered() -> None:
+    assert subject_mastery([]) == SubjectMastery(0, 0, 0, 0, 0)

@@ -13,7 +13,15 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import FileResponse, JSONResponse
 
 from bosh_mow import __version__
@@ -44,6 +52,18 @@ from bosh_mow.exams.planning import Upcoming, catch_up, evaluations_to_come
 from bosh_mow.exams.taking import Exam, get_exam, hand_in, start_exam
 from bosh_mow.paths import DataFolder
 from bosh_mow.settings import Settings, get_settings, save_settings
+from bosh_mow.stats.activity import Period
+from bosh_mow.stats.figures import (
+    SessionReport,
+    Statistics,
+    StudyDay,
+    SubjectFigures,
+    session_report,
+    statistics,
+    study_days,
+    subject_figures,
+)
+from bosh_mow.stats.repository import subject_exists
 from bosh_mow.study.claims import ClaimState, claim_state, make_claim
 from bosh_mow.study.gradings import (
     Grader,
@@ -718,6 +738,37 @@ def notion_pages(notion_id: int, db: Database) -> list[PageText]:
 def study_notion(notion_id: int, db: Database) -> NotionSession:
     """Start the study of a notion: pretests, reading, then test (R13)."""
     return start_notion(db, notion_id, date.today())
+
+
+# Statistics, computed from the history on each request (R28, R29)
+
+
+@router.get("/stats")
+def stats(db: Database, period: Period = "four_weeks") -> Statistics:
+    """The Statistiques page: over 4 weeks, or since the first day of study."""
+    return statistics(db, period, date.today())
+
+
+@router.get("/stats/days")
+def days_of_study(db: Database) -> list[StudyDay]:
+    """Every day with study time or done (R26): regularity and study time charts."""
+    return study_days(db)
+
+
+@router.get("/subjects/{subject_id}/figures")
+def key_figures(subject_id: int, db: Database) -> SubjectFigures:
+    """The key figures of a subject (S9)."""
+    if not subject_exists(db, subject_id):
+        raise HTTPException(404, "Cette matière n'existe pas.")
+    return subject_figures(db, subject_id)
+
+
+@router.get("/sessions/report")
+def report_of_sessions(
+    db: Database, ids: Annotated[list[int], Query(min_length=1)]
+) -> SessionReport:
+    """The report of a sitting: its daily queue and the notions studied after it."""
+    return session_report(db, ids, date.today())
 
 
 # The reader: the imported files, untouched, and their outline (R4)

@@ -7,11 +7,13 @@ from bosh_mow.stats.activity import (
     Due,
     Sitting,
     StudyTime,
+    SubjectTime,
     fragile_hour,
     next_reviews,
     period_start,
     session_seconds,
     study_minutes,
+    time_by_subject,
 )
 
 TODAY = date(2026, 12, 17)
@@ -91,3 +93,17 @@ def test_a_question_due_again_today_is_counted_today() -> None:
     assert next_reviews([(TODAY, False), (TODAY - timedelta(days=1), True)], TODAY) == [
         Due(TODAY, None, 2, 1)
     ]
+
+
+def test_the_time_of_a_notion_goes_to_the_subject_of_the_notion() -> None:
+    assert time_by_subject([SubjectTime(1800, 1, {1: 200, 2: 60})]) == {1: 1800}
+
+
+def test_r9_the_time_of_the_queue_is_shared_as_the_time_spent_answering() -> None:
+    sessions = [SubjectTime(900, None, {1: 100, 2: 200}), SubjectTime(600, 2, {})]
+
+    assert time_by_subject(sessions) == {1: 300, 2: 1200}
+
+
+def test_a_queue_without_answers_gives_time_to_no_subject() -> None:
+    assert time_by_subject([SubjectTime(300, None, {})]) == {}
