@@ -30,7 +30,7 @@ def calibration_sentence(lines: Mapping[Confidence, Rate]) -> str:
     guesses are rightly doubts."""
     sure = lines.get("sure")
     if sure is None or sure.given < SURE_FROM:
-        return (
+        return _unbroken(
             "Pas encore assez de réponses pour juger ta confiance :"
             f" il en faut {SURE_FROM} données en étant sûr."
         )
@@ -56,4 +56,9 @@ def calibration_sentence(lines: Mapping[Confidence, Rate]) -> str:
             sentence += (
                 f" Au hasard, {guess.percent} % : tu en sais plus que tu ne le crois."
             )
-    return sentence
+    return _unbroken(sentence)
+
+
+def _unbroken(sentence: str) -> str:
+    """In French, the space before % and : never breaks the line."""
+    return sentence.replace(" %", "\u00a0%").replace(" :", "\u00a0:")
