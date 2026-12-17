@@ -32,13 +32,18 @@ from bosh_mow.exams.dates import (
     shown_day,
     to_compose,
 )
-from bosh_mow.exams.formats import FORMATS, PRACTICAL_POINTS, Kind, Role, allocate
+from bosh_mow.exams.formats import (
+    FORMATS,
+    PRACTICAL_POINTS,
+    Key,
+    Kind,
+    Role,
+    allocate,
+)
 from bosh_mow.exams.marking import GRADE_TASK, graded_questions
 from bosh_mow.exams.repository import create_evaluation, save_evaluation_questions
 from bosh_mow.exams.scoring import missed_notions, objectives_to_retake, results
 from bosh_mow.exams.taking import hand_in_late
-
-type Key = tuple[Kind, int | None, int]  # one evaluation: kind, chapter, attempt
 
 
 @dataclass(frozen=True)

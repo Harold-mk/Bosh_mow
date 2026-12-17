@@ -594,6 +594,91 @@ export function handInExam(evaluationId: number): Promise<Exam> {
   return request('POST', `/evaluations/${evaluationId}/hand-in`)
 }
 
+/** A score: rounded down, so that 80 % shown is 80 % reached. */
+export type ScoreView = { points: number; out_of: number; percent: number }
+
+/** The level of a question (R5): restituer, expliquer, appliquer, analyser. */
+export type Level = 'recall' | 'explain' | 'apply' | 'analyze'
+
+/** An objective is acquired from 80 %, in progress from 50 % (R23). */
+export type ObjectiveStatus = 'acquired' | 'in_progress' | 'not_acquired'
+
+/** A point re-examined by Claude in a contest (T8). */
+export type ContestPoint = {
+  point: string // a criterion, a step of the solution, or the answer itself
+  worth: number
+  met: boolean // after the contest
+  response: string // Claude's, in French
+}
+
+/** The contest of a question (R22, T8): points are only ever added. */
+export type ContestView = {
+  status: 'pending' | 'accepted' | 'maintained' | 'failed'
+  argument: string
+  added: number // the points added
+  response: string | null // Claude's answer to the argument, once judged
+  points: ContestPoint[]
+  detail: string | null // why it failed: it can then be contested again
+}
+
+/** An option of an MCQ after the grading, in the order it was shown. */
+export type OptionResult = { number: number; text: string; correct: boolean; explanation: string }
+
+/** A question of the copy, corrected. */
+export type QuestionResult = {
+  id: number
+  number: number // its place in the evaluation, from 1
+  format: 'mcq' | 'value' | 'short' | 'open'
+  statement: string // in English (R5)
+  practical: boolean
+  case: string | null
+  data: string | null
+  points: number // contests included
+  out_of: number
+  confidence: Confidence | null
+  priority: boolean // a mistake made while sure (R10)
+  chosen_option: number | null
+  answer: string | null // the text given; both null: not answered
+  options: OptionResult[]
+  expected: string | null // a value, a short or an open answer: what was expected
+  explanation: string | null
+  criteria: CriterionResult[] // an open answer: its criteria; the practical: its steps
+  comment: string | null // Claude's, on an open answer
+  solution: string[] // the practical part: every step of its solution
+  resource_id: number // where its answer is (R4)
+  first_page: number
+  last_page: number
+  can_contest: boolean // without all its points, once, within 7 days
+  contest: ContestView | null
+}
+
+/** A graded evaluation (R23). */
+export type Report = {
+  id: number
+  kind: EvaluationKind
+  attempt: number
+  total: ScoreView
+  passed: boolean // 80 % (R19)
+  summary: string | null // Claude's, 3 sentences at most
+  objectives: { text: string; score: ScoreView; status: ObjectiveStatus }[]
+  chapters: { number: number; title: string; score: ScoreView }[]
+  levels: { level: Level; score: ScoreView }[]
+  calibration: { confidence: Confidence; right: number; given: number }[]
+  questions: QuestionResult[] // the mistakes made while sure first
+  retake_day: string | null // YYYY-MM-DD: the retake that follows it (R19, R20)
+  retest_day: string | null // YYYY-MM-DD: a final exam's first retest (R24)
+}
+
+/** The result of a copy graded; refused while Claude grades it. */
+export function getResult(evaluationId: number): Promise<Report> {
+  return request('GET', `/evaluations/${evaluationId}/result`)
+}
+
+/** Contester: Claude re-examines the question in the background, point by point. */
+export function contestQuestion(questionId: number, text: string): Promise<ContestView> {
+  return request('POST', `/evaluation-questions/${questionId}/contest`, { text })
+}
+
 /** The evaluations to come, by their day. */
 export function listEvaluations(): Promise<UpcomingEvaluation[]> {
   return request('GET', '/evaluations')

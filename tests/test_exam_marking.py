@@ -117,6 +117,11 @@ def test_r23_the_results_of_a_copy(db: sqlite3.Connection, tmp_path: Path) -> No
         61,
     )
     assert not report.passed
+    # Under 80 %: its retake three days after the grading, done today (R19).
+    assert (report.retake_day, report.retest_day) == (
+        date.today() + timedelta(days=3),
+        None,
+    )
     (objective,) = report.objectives
     assert (objective.text, objective.status) == (
         "Être capable de mesurer la dispersion",

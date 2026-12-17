@@ -1,6 +1,6 @@
 """Tests of the evaluations handed in, as Évaluations lists them (R23): their mark once
 graded (T8), what the contests added, the mark of the evaluation that a retake retakes,
-and the retake that follows one (R19, R20)."""
+and whether the retake that follows one is done (R19, R20)."""
 
 import sqlite3
 from datetime import UTC, datetime
@@ -13,48 +13,8 @@ from test_exam_marking import HANDED_IN, take
 
 from bosh_mow.api import create_app
 from bosh_mow.exams.contests import contest
-from bosh_mow.exams.history import past_evaluations, retake_of, retaken
+from bosh_mow.exams.history import past_evaluations
 from bosh_mow.paths import DataFolder
-
-# Which evaluation retakes which
-
-
-def test_r19_a_chapter_under_80_is_followed_by_its_next_attempt() -> None:
-    assert retake_of(("chapter", 3, 1), passed=False, objectives_weak=True) == (
-        "chapter",
-        3,
-        2,
-    )
-    assert retake_of(("chapter", 3, 2), passed=False, objectives_weak=True) == (
-        "chapter",
-        3,
-        3,
-    )
-    assert retake_of(("chapter", 3, 1), passed=True, objectives_weak=True) is None
-
-
-def test_r20_the_final_is_retaken_while_an_objective_is_not_acquired() -> None:
-    # Even at 80 % or more: the retake is centred on the objectives not acquired.
-    assert retake_of(("final", None, 1), passed=True, objectives_weak=True) == (
-        "retake",
-        None,
-        1,
-    )
-    assert retake_of(("final", None, 1), passed=False, objectives_weak=False) is None
-
-
-def test_the_other_evaluations_are_not_retaken() -> None:
-    for kind in ("midterm", "retake", "retest"):
-        assert retake_of((kind, None, 1), passed=False, objectives_weak=True) is None
-
-
-def test_a_retake_retakes_the_attempt_before_or_the_final() -> None:
-    assert retaken(("chapter", 3, 2)) == ("chapter", 3, 1)
-    assert retaken(("retake", None, 1)) == ("final", None, 1)
-    assert retaken(("chapter", 3, 1)) is None
-    for kind in ("midterm", "final", "retest"):
-        assert retaken((kind, None, 1)) is None
-
 
 # The evaluations handed in
 

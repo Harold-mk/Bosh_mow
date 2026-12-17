@@ -9,10 +9,15 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-from bosh_mow.exams.formats import Kind
+from bosh_mow.exams.formats import Key, Kind
 from bosh_mow.exams.marking import graded_questions
-from bosh_mow.exams.planning import Key
-from bosh_mow.exams.scoring import Results, objectives_to_retake, results
+from bosh_mow.exams.scoring import (
+    Results,
+    objectives_to_retake,
+    results,
+    retake_of,
+    retaken,
+)
 
 type RetakeState = Literal["planned", "done"]
 
@@ -35,29 +40,6 @@ class Past:
     points_added: int  # by its contests accepted (T8)
     previous_percent: int | None  # a retake: the mark of the evaluation it retakes
     retake: RetakeState | None  # the retake that follows it: done once handed in
-
-
-def retake_of(key: Key, passed: bool, objectives_weak: bool) -> Key | None:
-    """The retake that follows an evaluation graded: the next attempt of a chapter under
-    80 % (R19); the retake of a final exam with an objective not acquired yet, even at
-    80 % or more, as it is centred on those objectives (R20)."""
-    kind, chapter_id, attempt = key
-    if kind == "chapter" and not passed:
-        return ("chapter", chapter_id, attempt + 1)
-    if kind == "final" and objectives_weak:
-        return ("retake", None, 1)
-    return None
-
-
-def retaken(key: Key) -> Key | None:
-    """The evaluation that a retake retakes: the attempt before for a chapter, the
-    final exam for its retake."""
-    kind, chapter_id, attempt = key
-    if kind == "chapter" and attempt > 1:
-        return ("chapter", chapter_id, attempt - 1)
-    if kind == "retake":
-        return ("final", None, 1)
-    return None
 
 
 def past_evaluations(connection: sqlite3.Connection) -> list[Past]:

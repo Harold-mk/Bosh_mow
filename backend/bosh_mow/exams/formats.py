@@ -7,6 +7,7 @@ from typing import Literal
 
 type Kind = Literal["chapter", "midterm", "final", "retake", "retest"]
 type Role = Literal["core", "secondary"]
+type Key = tuple[Kind, int | None, int]  # one evaluation: kind, chapter, attempt
 
 
 @dataclass(frozen=True)

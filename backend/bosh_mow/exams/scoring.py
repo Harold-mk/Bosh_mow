@@ -6,10 +6,12 @@ Claude grades, the app counts: an addition never depends on a language model.
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from bosh_mow.content.repository import Level
+from bosh_mow.exams.dates import chapter_retake_day, retake_day, retest_days
+from bosh_mow.exams.formats import Key
 from bosh_mow.study.repository import Confidence
 
 type Status = Literal["acquired", "in_progress", "not_acquired"]
@@ -118,6 +120,47 @@ def objectives_to_retake(marked: Results) -> list[int]:
         for objective, score in marked.objectives.items()
         if score.status != "acquired"
     ]
+
+
+def retake_of(key: Key, passed: bool, objectives_weak: bool) -> Key | None:
+    """The retake that follows an evaluation graded: the next attempt of a chapter under
+    80 % (R19); the retake of a final exam with an objective not acquired yet, even at
+    80 % or more, as it is centred on those objectives (R20)."""
+    kind, chapter_id, attempt = key
+    if kind == "chapter" and not passed:
+        return ("chapter", chapter_id, attempt + 1)
+    if kind == "final" and objectives_weak:
+        return ("retake", None, 1)
+    return None
+
+
+def retaken(key: Key) -> Key | None:
+    """The evaluation that a retake retakes: the attempt before for a chapter, the
+    final exam for its retake."""
+    kind, chapter_id, attempt = key
+    if kind == "chapter" and attempt > 1:
+        return ("chapter", chapter_id, attempt - 1)
+    if kind == "retake":
+        return ("final", None, 1)
+    return None
+
+
+def follow_up_days(
+    key: Key, marked: Results, handed_in: date, graded: date
+) -> tuple[date | None, date | None]:
+    """The day of the retake that follows an evaluation graded, three days after the
+    grading for a chapter (R19), four after a final exam (R20); for a final exam, the
+    day of its first retest (R24)."""
+    follower = retake_of(key, marked.total.passed, bool(objectives_to_retake(marked)))
+    retake = None
+    if follower is not None:
+        retake = (
+            chapter_retake_day(graded)
+            if follower[0] == "chapter"
+            else retake_day(handed_in)
+        )
+    retest = retest_days(handed_in)[0] if key[0] == "final" else None
+    return retake, retest
 
 
 def can_contest(

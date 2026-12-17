@@ -1,19 +1,23 @@
 """What an evaluation is worth (R19, R23, T8): the points of each question, the mark by
 chapter, level and objective, the calibration, what follows it, and the contest."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from bosh_mow.content.repository import Level
 from bosh_mow.exams.scoring import (
     Graded,
+    Results,
     Score,
     can_contest,
     contest_points,
+    follow_up_days,
     missed_notions,
     objectives_to_retake,
     results,
+    retake_of,
+    retaken,
     to_review,
 )
 from bosh_mow.grading.exercises import earned_points
@@ -173,3 +177,81 @@ def test_t8_a_contest_only_adds_points_within_the_rubric() -> None:
         contest_points(1, 3, added=-1)  # it never lowers the mark
     with pytest.raises(ValueError):
         contest_points(1, 3, added=3)  # beyond the rubric
+
+
+# Which evaluation retakes which
+
+
+def test_r19_a_chapter_under_80_is_followed_by_its_next_attempt() -> None:
+    assert retake_of(("chapter", 3, 1), passed=False, objectives_weak=True) == (
+        "chapter",
+        3,
+        2,
+    )
+    assert retake_of(("chapter", 3, 2), passed=False, objectives_weak=True) == (
+        "chapter",
+        3,
+        3,
+    )
+    assert retake_of(("chapter", 3, 1), passed=True, objectives_weak=True) is None
+
+
+def test_r20_the_final_is_retaken_while_an_objective_is_not_acquired() -> None:
+    # Even at 80 % or more: the retake is centred on the objectives not acquired.
+    assert retake_of(("final", None, 1), passed=True, objectives_weak=True) == (
+        "retake",
+        None,
+        1,
+    )
+    assert retake_of(("final", None, 1), passed=False, objectives_weak=False) is None
+
+
+def test_the_other_evaluations_are_not_retaken() -> None:
+    for kind in ("midterm", "retake", "retest"):
+        assert retake_of((kind, None, 1), passed=False, objectives_weak=True) is None
+
+
+def test_a_retake_retakes_the_attempt_before_or_the_final() -> None:
+    assert retaken(("chapter", 3, 2)) == ("chapter", 3, 1)
+    assert retaken(("retake", None, 1)) == ("final", None, 1)
+    assert retaken(("chapter", 3, 1)) is None
+    for kind in ("midterm", "final", "retest"):
+        assert retaken((kind, None, 1)) is None
+
+
+# The days of what follows an evaluation (R19, R20, R24)
+
+HANDED_IN = date(2026, 12, 5)
+GRADED = date(2026, 12, 6)
+
+
+def marks(points: int, out_of: int, *objectives: tuple[int, int]) -> Results:
+    """A mark, and the points of each objective out of its own."""
+    scores = {k: Score(*score) for k, score in enumerate(objectives, start=1)}
+    return Results(Score(points, out_of), {}, {}, scores, {})
+
+
+def test_r19_a_chapter_under_80_is_retaken_three_days_after_its_grading() -> None:
+    days = follow_up_days(("chapter", 3, 1), marks(6, 10, (6, 10)), HANDED_IN, GRADED)
+    assert days == (date(2026, 12, 9), None)
+    passed = marks(8, 10, (8, 10))
+    assert follow_up_days(("chapter", 3, 1), passed, HANDED_IN, GRADED) == (None, None)
+
+
+def test_r20_r24_after_the_final_its_retake_then_a_retest_a_month_later() -> None:
+    weak = marks(9, 10, (8, 8), (1, 2))  # 90 %, but an objective not acquired
+    assert follow_up_days(("final", None, 1), weak, HANDED_IN, GRADED) == (
+        date(2026, 12, 9),
+        date(2027, 1, 4),
+    )
+    acquired = marks(9, 10, (9, 10))
+    assert follow_up_days(("final", None, 1), acquired, HANDED_IN, GRADED) == (
+        None,
+        date(2027, 1, 4),
+    )
+
+
+def test_nothing_follows_the_other_evaluations() -> None:
+    for kind in ("midterm", "retake", "retest"):
+        low = marks(2, 10, (2, 10))
+        assert follow_up_days((kind, None, 1), low, HANDED_IN, GRADED) == (None, None)

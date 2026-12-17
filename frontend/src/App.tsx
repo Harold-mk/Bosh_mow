@@ -10,6 +10,7 @@ import { HomeScreen } from './screens/home/HomeScreen.tsx'
 import { NewSubjectScreen } from './screens/new-subject/NewSubjectScreen.tsx'
 import { NotionScreen } from './screens/notion/NotionScreen.tsx'
 import { ReaderScreen } from './screens/reader/ReaderScreen.tsx'
+import { ResultScreen } from './screens/result/ResultScreen.tsx'
 import { SessionScreen } from './screens/session/SessionScreen.tsx'
 import { SubjectScreen } from './screens/subject/SubjectScreen.tsx'
 import { SubjectsScreen } from './screens/subjects/SubjectsScreen.tsx'
@@ -56,6 +57,7 @@ export function App() {
         <Route path="/notion/:notionId" element={guarded(<NotionScreen />)} />
         {/* An evaluation too: timed, without the course nor the assistant (R21). */}
         <Route path="/evaluations/:evaluationId" element={guarded(<ExamScreen />)} />
+        <Route path="/evaluations/:evaluationId/resultat" element={guarded(<ResultScreen />)} />
         <Route
           element={
             settings ? (

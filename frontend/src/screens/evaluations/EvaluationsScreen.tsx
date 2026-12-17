@@ -129,6 +129,7 @@ function UpcomingList({ evaluations }: { evaluations: UpcomingEvaluation[] }) {
           meta={contentLabel(evaluation)}
           status={upcomingStatus(evaluation)}
           current
+          to={evaluation.id === null ? undefined : `/evaluations/${evaluation.id}`}
         />
       ))}
     </section>
@@ -163,6 +164,11 @@ function PastList({ evaluations }: { evaluations: PastEvaluation[] }) {
           score={evaluation.percent}
           status={pastStatus(evaluation)}
           passed={evaluation.passed === true}
+          to={
+            evaluation.percent === null
+              ? `/evaluations/${evaluation.id}`
+              : `/evaluations/${evaluation.id}/resultat`
+          }
         />
       ))}
     </section>
@@ -205,13 +211,14 @@ type RowProps = {
   score?: number | null // a mark, in percent
   passed?: boolean // validated: its status checked and in bold
   current?: boolean // to come: its status in black
+  to?: string // where it leads: its intro, its waiting or its result
 }
 
 /** One evaluation: its day and length, what it is, its mark and where it stands. */
-function Row({ day, minutes, title, kind, meta, status, score, passed, current }: RowProps) {
+function Row({ day, minutes, title, kind, meta, status, score, passed, current, to }: RowProps) {
   const state = passed ? ' passed' : current ? ' current' : ''
-  return (
-    <div className="evaluation-row">
+  const content = (
+    <>
       <span className="evaluation-when">
         <span className="mono">{weekdayDate(day, true)}</span>
         <span className="hint">{duration(minutes)}</span>
@@ -230,7 +237,14 @@ function Row({ day, minutes, title, kind, meta, status, score, passed, current }
           {status}
         </span>
       </span>
-    </div>
+    </>
+  )
+  return to ? (
+    <Link to={to} className="evaluation-row link">
+      {content}
+    </Link>
+  ) : (
+    <div className="evaluation-row">{content}</div>
   )
 }
 

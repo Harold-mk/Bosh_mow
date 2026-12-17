@@ -3,6 +3,7 @@ import {
   claimAnswer,
   type Confidence,
   type Correction,
+  type CriterionResult,
   type GradingState,
   getGrading,
   giveAnswer,
@@ -604,7 +605,11 @@ function ClaudeGrading({ grading }: { grading: GradingState }) {
     <>
       <GradingNotes grading={grading} />
       {grading.status === 'done' && (
-        <CriteriaChecked grading={grading} title={`Critères vérifiés par ${by}`} />
+        <CriteriaChecked
+          criteria={grading.criteria}
+          comment={grading.comment}
+          title={`Critères vérifiés par ${by}`}
+        />
       )}
       <div className="correction">
         <span className="label">Correction</span>
@@ -644,11 +649,13 @@ export function GradingNotes({ grading }: { grading: GradingState }) {
 /** The criteria of a grading, met or not, each with Claude's sentence, then its
  *  comment; `summary` above them, such as the points of an exercise. */
 export function CriteriaChecked({
-  grading,
+  criteria,
+  comment,
   title,
   summary,
 }: {
-  grading: GradingState
+  criteria: CriterionResult[]
+  comment: string | null
   title: string
   summary?: string
 }) {
@@ -657,7 +664,7 @@ export function CriteriaChecked({
       <span className="label">{title}</span>
       {summary && <span className="criteria-summary">{summary}</span>}
       <ul>
-        {grading.criteria.map((result, index) => (
+        {criteria.map((result, index) => (
           <li key={index} className={result.met ? 'met' : 'missed'}>
             <span className="criterion-mark" aria-hidden="true">
               <Icon name={result.met ? 'check' : 'close'} size={12} />
@@ -672,7 +679,7 @@ export function CriteriaChecked({
           </li>
         ))}
       </ul>
-      {grading.comment && <p className="claude-comment">{grading.comment}</p>}
+      {comment && <p className="claude-comment">{comment}</p>}
     </div>
   )
 }

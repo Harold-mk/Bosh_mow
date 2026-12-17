@@ -32,7 +32,7 @@
 
 /* A row: its day, what it is, then its mark and where it stands. */
 .evaluation-list {
-  padding: 6px 14px;
+  padding: 6px 0;
 }
 
 .evaluation-row {
@@ -40,11 +40,25 @@
   grid-template-columns: 108px minmax(0, 1fr) minmax(150px, auto);
   column-gap: 16px;
   align-items: center;
-  padding: 12px 0;
+  padding: 12px 14px;
 }
 
+/* Between two rows, a line as wide as their content. */
 .evaluation-row + .evaluation-row {
-  border-top: 1px solid var(--color-line);
+  background: linear-gradient(var(--color-line), var(--color-line)) 14px 0 / calc(100% - 28px)
+    1px no-repeat;
+}
+
+/* A row that leads to the evaluation: the whole row is the link. */
+.evaluation-row.link {
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color var(--transition);
+}
+
+.evaluation-row.link:hover {
+  color: var(--color-text);
+  background-color: var(--color-secondary-hover);
 }
 
 .evaluation-when,

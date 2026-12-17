@@ -12,7 +12,7 @@ import json
 import re
 import sqlite3
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Self
 
 from fsrs import Card
@@ -34,6 +34,7 @@ from bosh_mow.exams.scoring import (
     Score,
     Status,
     can_contest,
+    follow_up_days,
     results,
     to_review,
 )
@@ -168,6 +169,8 @@ class Report:
     levels: list[LevelResult]
     calibration: list[CalibrationResult]
     questions: list[QuestionResult]  # the mistakes made while sure first
+    retake_day: date | None  # the retake that follows it (R19, R20)
+    retest_day: date | None  # a final exam: its first retest (R24)
 
 
 def grade_copy(
@@ -281,13 +284,14 @@ def get_report(
     """A graded evaluation, as its result screen shows it (R23): the mistakes made
     while sure first (R10), then the questions in their order."""
     row = connection.execute(
-        "SELECT kind, attempt, summary, graded_at FROM evaluation"
-        " WHERE id = ? AND graded_at IS NOT NULL",
+        "SELECT kind, chapter_id, attempt, summary, graded_at,"
+        " date(handed_in_at, 'localtime'), date(graded_at, 'localtime')"
+        " FROM evaluation WHERE id = ? AND graded_at IS NOT NULL",
         (evaluation_id,),
     ).fetchone()
     if row is None:
         raise ValueError(f"Evaluation {evaluation_id} is not graded.")
-    kind, attempt, summary, graded_at = row
+    kind, chapter_id, attempt, summary, graded_at, handed_in_day, graded_day = row
     graded = graded_questions(connection, evaluation_id)
     marked = results(graded)
     by_id = {question.question_id: question for question in graded}
@@ -323,6 +327,12 @@ def get_report(
             for confidence, score in marked.calibration.items()
         ],
         sorted(questions, key=lambda question: not question.priority),
+        *follow_up_days(
+            (kind, chapter_id, attempt),
+            marked,
+            date.fromisoformat(handed_in_day),
+            date.fromisoformat(graded_day),
+        ),
     )
 
 

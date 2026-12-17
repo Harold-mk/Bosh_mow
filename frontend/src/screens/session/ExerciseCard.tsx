@@ -341,7 +341,8 @@ function ExerciseCorrected({
       {grading && <GradingNotes grading={grading} />}
       {grading?.status === 'done' && (
         <CriteriaChecked
-          grading={grading}
+          criteria={grading.criteria}
+          comment={grading.comment}
           title={`Étapes vérifiées par ${grading.provisional ? 'le modèle local' : 'Claude'}`}
           summary={pointsOf(grading, given)}
         />
