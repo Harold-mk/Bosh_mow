@@ -79,6 +79,15 @@ from bosh_mow.study.gradings import (
     grading_state,
     start_grading,
 )
+from bosh_mow.study.reading import (
+    Highlight,
+    add_highlight,
+    count_reading,
+    get_highlights,
+    remove_highlight,
+    save_position,
+    start_reading,
+)
 from bosh_mow.study.repository import (
     Confidence,
     Thought,
@@ -828,6 +837,7 @@ class ResourceView:
     file_name: str
     kind: str
     page_count: int  # pages of a PDF, sections of a Markdown file
+    last_page: int | None  # where free reading left it (R37)
 
 
 @router.get("/resources/{resource_id}")
@@ -866,6 +876,78 @@ def resource_outline(resource_id: int, db: Database) -> list[Heading]:
     ):
         raise HTTPException(404, "Ce fichier n'existe pas.")
     return get_document(db, resource_id).headings
+
+
+# Free reading (R37): highlights, the page where a file was left, the time spent
+
+
+@dataclass(frozen=True)
+class NewHighlight:
+    page: int
+    start: int  # in characters of the text of the page, as the reader shows it
+    stop: int
+    text: str
+
+
+@router.get("/resources/{resource_id}/highlights")
+def highlights_of(resource_id: int, db: Database) -> list[Highlight]:
+    _resource(db, resource_id)
+    return get_highlights(db, resource_id)
+
+
+@router.post("/resources/{resource_id}/highlights")
+def highlight(resource_id: int, new: NewHighlight, db: Database) -> Highlight:
+    _resource(db, resource_id)
+    return add_highlight(db, resource_id, new.page, new.start, new.stop, new.text)
+
+
+@router.delete("/highlights/{highlight_id}", status_code=204)
+def unhighlight(highlight_id: int, db: Database) -> None:
+    remove_highlight(db, highlight_id)
+
+
+@dataclass(frozen=True)
+class Position:
+    page: int
+
+
+@router.put("/resources/{resource_id}/position", status_code=204)
+def reading_position(resource_id: int, position: Position, db: Database) -> None:
+    """Note the page being read: free reading opens the file there again (R37)."""
+    _resource(db, resource_id)
+    save_position(db, resource_id, position.page, datetime.now(UTC))
+
+
+@dataclass(frozen=True)
+class NewReading:
+    resource_id: int
+
+
+@dataclass(frozen=True)
+class ReadingStarted:
+    id: int
+
+
+@router.post("/readings")
+def begin_reading(new: NewReading, db: Database) -> ReadingStarted:
+    """A free reading starts: its time counts in the statistics, never for the day."""
+    _resource(db, new.resource_id)
+    return ReadingStarted(
+        start_reading(db, new.resource_id, date.today(), datetime.now(UTC))
+    )
+
+
+@dataclass(frozen=True)
+class ReadingTime:
+    seconds: int  # of actual reading since it started
+
+
+@router.put("/readings/{reading_id}", status_code=204)
+def reading_time(reading_id: int, time: ReadingTime, db: Database) -> None:
+    try:
+        count_reading(db, reading_id, time.seconds, datetime.now(UTC))
+    except LookupError as missing:
+        raise HTTPException(404, str(missing)) from None
 
 
 def _chapter_id(db: sqlite3.Connection, subject_id: int, number: int) -> int:
@@ -913,7 +995,7 @@ def _chapter_view(db: sqlite3.Connection, chapter_id: int) -> ChapterView:
 def _resource(db: sqlite3.Connection, resource_id: int) -> ResourceView:
     row = db.execute(
         "SELECT id, subject_id, file_name, kind,"
-        " (SELECT COUNT(*) FROM page p WHERE p.resource_id = r.id)"
+        " (SELECT COUNT(*) FROM page p WHERE p.resource_id = r.id), last_page"
         " FROM resource r WHERE id = ?",
         (resource_id,),
     ).fetchone()

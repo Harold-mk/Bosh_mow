@@ -197,8 +197,8 @@ def test_a_session_cut_by_closing_the_app_counts_until_its_last_answer(
     answered(db, q1, 0, 12, session_id=cut)
 
     assert study_days(db) == [
-        StudyDay(TODAY - timedelta(1), 15, 0, True),
-        StudyDay(TODAY, 12, 0, False),
+        StudyDay(TODAY - timedelta(1), 15, 0, 0, True),
+        StudyDay(TODAY, 12, 0, 0, False),
     ]
     assert minutes_studied(db, TODAY) == 12
 

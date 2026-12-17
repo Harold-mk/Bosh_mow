@@ -9,6 +9,10 @@ from typing import Literal
 
 from bosh_mow.study.days import SessionKind
 
+# What study time is made of: the sessions, and free reading (R37), which never makes
+# the day successful (R26).
+TimeKind = SessionKind | Literal["reading"]
+
 type Period = Literal["four_weeks", "all"]  # 4 semaines, depuis le début
 
 FOUR_WEEKS = 28  # days, today included
@@ -18,23 +22,24 @@ WEEK = 7  # days: within, the reviews to come are shown day by day
 
 @dataclass(frozen=True)
 class Sitting:
-    """A session, as its time counts."""
+    """A session or a free reading, as its time counts."""
 
     day: date  # the local calendar day it counts for
-    kind: SessionKind
+    kind: TimeKind
     seconds: int
 
 
 @dataclass(frozen=True)
 class StudyTime:
-    """The minutes of a day: the daily queue, then the new notions."""
+    """The minutes of a day: the daily queue, the new notions and free reading."""
 
     review: int
     notions: int
+    reading: int = 0
 
     @property
     def total(self) -> int:
-        return self.review + self.notions
+        return self.review + self.notions + self.reading
 
 
 @dataclass(frozen=True)
@@ -42,7 +47,7 @@ class SubjectTime:
     """A session, as its time is shared between the subjects."""
 
     seconds: int
-    notion_subject: int | None  # a notion: all its time goes to its subject
+    notion_subject: int | None  # a notion or a reading: all its time to its subject
     answering: Mapping[int, int]  # the daily queue: the seconds answering, by subject
 
 
@@ -67,14 +72,17 @@ def session_seconds(
 
 
 def study_minutes(sittings: Iterable[Sitting]) -> dict[date, StudyTime]:
-    """The study time of each day with a session, reviews and new notions apart."""
-    seconds: defaultdict[date, dict[SessionKind, int]] = defaultdict(
-        lambda: {"queue": 0, "notion": 0}
+    """The study time of each day with a session or a reading, reviews, new notions
+    and reading apart."""
+    seconds: defaultdict[date, dict[TimeKind, int]] = defaultdict(
+        lambda: {"queue": 0, "notion": 0, "reading": 0}
     )
     for sitting in sittings:
         seconds[sitting.day][sitting.kind] += sitting.seconds
     return {
-        day: StudyTime(of_day["queue"] // 60, of_day["notion"] // 60)
+        day: StudyTime(
+            of_day["queue"] // 60, of_day["notion"] // 60, of_day["reading"] // 60
+        )
         for day, of_day in seconds.items()
     }
 

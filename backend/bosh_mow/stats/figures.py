@@ -117,7 +117,8 @@ class StudyDay:
     day: date
     review: int  # minutes of daily queue
     notions: int  # minutes of new notions
-    successful: bool  # the minimum session done (R26)
+    reading: int  # minutes of free reading (R37)
+    successful: bool  # the minimum session done (R26), never by reading
 
 
 @dataclass(frozen=True)
@@ -216,6 +217,7 @@ def study_days(connection: sqlite3.Connection) -> list[StudyDay]:
             day,
             minutes.get(day, none).review,
             minutes.get(day, none).notions,
+            minutes.get(day, none).reading,
             day in successful,
         )
         for day in sorted(set(minutes) | successful)

@@ -387,6 +387,7 @@ def test_the_reader_gets_a_file_untouched_and_its_outline(client: TestClient) ->
         "file_name": "stats.pdf",
         "kind": "pdf",
         "page_count": 3,
+        "last_page": None,  # never read freely yet (R37)
     }
     pages = client.get(f"/api/resources/{file_id}/pages").json()
     assert [(page["number"], page["text"].strip()) for page in pages] == [

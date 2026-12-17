@@ -81,11 +81,19 @@ def sittings(
     since: date | None = None,
     session_ids: Sequence[int] = (),
 ) -> list[Sitting]:
-    """The sessions since a day, or some of them, with how long each lasted."""
-    return [
+    """The sessions since a day, with the free readings, or some sessions, with how
+    long each lasted."""
+    studied = [
         Sitting(row.day, row.kind, row.seconds)
         for row in _sessions(connection, since, session_ids)
     ]
+    if session_ids:
+        return studied
+    read = [
+        Sitting(day, "reading", seconds)
+        for day, seconds, _ in _readings(connection, since)
+    ]
+    return studied + read
 
 
 def subject_times(
@@ -110,12 +118,18 @@ def subject_times(
     return [
         SubjectTime(row.seconds, row.notion_subject, answering.get(row.id, {}))
         for row in _sessions(connection, since, ())
+    ] + [
+        SubjectTime(seconds, subject_id, {})
+        for _, seconds, subject_id in _readings(connection, since)
     ]
 
 
 def first_study_day(connection: sqlite3.Connection) -> date | None:
-    """The day of the first session, if there was one."""
-    (day,) = connection.execute("SELECT MIN(day) FROM study_session").fetchone()
+    """The day of the first session or reading, if there was one."""
+    (day,) = connection.execute(
+        "SELECT MIN(day) FROM (SELECT day FROM study_session"
+        " UNION ALL SELECT day FROM reading)"
+    ).fetchone()
     return date.fromisoformat(day) if day else None
 
 
@@ -300,6 +314,21 @@ def _sessions(
             subject_id,
         )
         for session_id, day, kind, started_at, ended_at, last_at, subject_id in rows
+    ]
+
+
+def _readings(
+    connection: sqlite3.Connection, since: date | None
+) -> list[tuple[date, int, int]]:
+    """The free readings since a day, as the sessions: (day, seconds, subject)."""
+    rows = connection.execute(
+        "SELECT g.day, g.seconds, r.subject_id FROM reading g"
+        " JOIN resource r ON r.id = g.resource_id"
+        " WHERE g.day >= ? ORDER BY g.id",
+        ((since or date.min).isoformat(),),
+    )
+    return [
+        (date.fromisoformat(day), seconds, subject) for day, seconds, subject in rows
     ]
 
 
