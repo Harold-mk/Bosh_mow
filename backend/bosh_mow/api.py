@@ -9,7 +9,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -48,7 +48,12 @@ from bosh_mow.exams import taking
 from bosh_mow.exams.contests import contest
 from bosh_mow.exams.history import Past, past_evaluations
 from bosh_mow.exams.marking import ContestView, Report, contest_of, get_report
-from bosh_mow.exams.planning import Upcoming, catch_up, evaluations_to_come
+from bosh_mow.exams.planning import (
+    Upcoming,
+    catch_up,
+    change_exam_date,
+    evaluations_to_come,
+)
 from bosh_mow.exams.taking import Exam, get_exam, hand_in, start_exam
 from bosh_mow.paths import DataFolder
 from bosh_mow.settings import Settings, get_settings, save_settings
@@ -96,6 +101,7 @@ from bosh_mow.study.sessions import (
     start_queue,
     today,
 )
+from bosh_mow.study.week import EveningView, evenings_between
 from bosh_mow.subjects.descriptions import (
     DescriptionCount,
     description_counts,
@@ -190,6 +196,18 @@ def subjects(db: Database) -> list[SubjectSummary]:
 
 @router.get("/subjects/{subject_id}")
 def subject(subject_id: int, db: Database) -> Subject:
+    return _subject(db, subject_id)
+
+
+@dataclass(frozen=True)
+class ExamDate:
+    exam_date: date
+
+
+@router.put("/subjects/{subject_id}/exam-date")
+def move_exam(subject_id: int, new: ExamDate, db: Database) -> Subject:
+    """Move the exam date of a subject: its final exam and its mid-term follow (R20)."""
+    change_exam_date(db, subject_id, new.exam_date)
     return _subject(db, subject_id)
 
 
@@ -718,8 +736,8 @@ def wandered(session_id: int, wandering: Wandering, db: Database) -> None:
 
 @router.get("/notions/next")
 def notion_to_study(db: Database) -> NotionToStudy | None:
-    """The next notion to study, in the subject with the closest exam."""
-    return next_notion(db)
+    """The next notion to study, in the subject furthest behind its final exam."""
+    return next_notion(db, date.today())
 
 
 @router.get("/notions/{notion_id}")
@@ -738,6 +756,20 @@ def notion_pages(notion_id: int, db: Database) -> list[PageText]:
 def study_notion(notion_id: int, db: Database) -> NotionSession:
     """Start the study of a notion: pretests, reading, then test (R13)."""
     return start_notion(db, notion_id, date.today())
+
+
+# The planning, computed on each request from what is left to study (R36)
+
+
+@router.get("/planning")
+def planning(
+    db: Database, first: date | None = None, last: date | None = None
+) -> list[EveningView]:
+    """The evenings of this week, from Monday to Sunday, or of some days."""
+    today = date.today()
+    first = first or today - timedelta(days=today.weekday())
+    last = last or first + timedelta(days=6)
+    return evenings_between(db, first, last, today)
 
 
 # Statistics, computed from the history on each request (R28, R29)

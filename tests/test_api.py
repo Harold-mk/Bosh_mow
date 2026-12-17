@@ -86,9 +86,13 @@ def test_settings_are_null_until_the_first_launch_is_completed(
         "sidebar_collapsed": False,
     }
 
+    # The first launch does not ask the hour of the evenings: 19 h, and 10 h at the
+    # weekend (R36).
+    saved = {**settings, "weekday_start": 19 * 60, "weekend_start": 10 * 60}
+
     assert client.get("/api/settings").json() is None
-    assert client.put("/api/settings", json=settings).json() == settings
-    assert client.get("/api/settings").json() == settings
+    assert client.put("/api/settings", json=settings).json() == saved
+    assert client.get("/api/settings").json() == saved
 
 
 def test_s1_a_subject_is_created_from_its_files_and_the_proposal_of_claude(

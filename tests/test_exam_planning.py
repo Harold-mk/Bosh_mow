@@ -26,14 +26,16 @@ from bosh_mow.exams.planning import (
     Part,
     Plan,
     SubjectStudy,
+    change_exam_date,
     composition,
     composition_handler,
     evaluations_to_come,
     plans,
     request_compositions,
 )
-from bosh_mow.exams.repository import get_evaluation_questions
+from bosh_mow.exams.repository import create_evaluation, get_evaluation_questions
 from bosh_mow.paths import DataFolder
+from bosh_mow.subjects.repository import create_draft_subject
 
 EXAM = date(2027, 1, 15)  # the final exam: January 8
 CREATED = date(2026, 11, 24)  # the mid-term: December 16
@@ -462,6 +464,51 @@ def test_an_archived_subject_has_no_evaluation(db: sqlite3.Connection) -> None:
     assert evaluations_to_come(db, date(2026, 12, 3)) == []
 
 
+def days_of(db: sqlite3.Connection) -> list[tuple[str, str]]:
+    return db.execute("SELECT kind, day FROM evaluation ORDER BY id").fetchall()
+
+
+def test_r20_the_final_and_the_midterm_follow_the_exam_date(
+    db: sqlite3.Connection,
+) -> None:
+    make_subject(db, exam=EXAM)
+    (subject_id,) = db.execute("SELECT id FROM subject").fetchone()
+    db.execute("UPDATE subject SET created_at = '2026-11-24T12:00:00Z'")
+    create_evaluation(db, subject_id, "final", date(2027, 1, 8), 120)
+    create_evaluation(db, subject_id, "midterm", date(2026, 12, 16), 45)
+
+    change_exam_date(db, subject_id, date(2027, 2, 12))
+
+    (exam,) = db.execute("SELECT exam_date FROM subject").fetchone()
+    assert exam == "2027-02-12"
+    # Composed but not started, they move: the final a week before the exam, the
+    # mid-term halfway from the creation of the subject (R20).
+    assert days_of(db) == [("final", "2027-02-05"), ("midterm", "2026-12-30")]
+
+
+def test_an_evaluation_started_keeps_its_day(db: sqlite3.Connection) -> None:
+    make_subject(db, exam=EXAM)
+    (subject_id,) = db.execute("SELECT id FROM subject").fetchone()
+    started = create_evaluation(db, subject_id, "final", date(2027, 1, 8), 120)
+    db.execute(
+        "UPDATE evaluation SET started_at = '2027-01-08T18:00:00Z' WHERE id = ?",
+        (started,),
+    )
+
+    change_exam_date(db, subject_id, date(2027, 2, 12))
+
+    assert days_of(db) == [("final", "2027-01-08")]
+
+
+def test_the_exam_date_of_a_draft_is_changed_with_its_name(
+    db: sqlite3.Connection,
+) -> None:
+    draft = create_draft_subject(db, "Statistiques", EXAM)
+
+    with pytest.raises(ValueError):
+        change_exam_date(db, draft, date(2027, 2, 12))
+
+
 # The API
 
 
@@ -487,3 +534,17 @@ def test_the_evaluations_are_listed_and_their_composition_asked(
     assert first["day"] == (date.today() + timedelta(days=2)).isoformat()
     assert [e["kind"] for e in listed[1:]] == ["midterm", "final"]
     assert len(task_input(db)) == 1  # its composition is asked
+
+
+def test_the_exam_date_of_a_subject_is_changed(
+    client: TestClient, db: sqlite3.Connection
+) -> None:
+    make_subject(db, exam=EXAM)
+    (subject_id,) = db.execute("SELECT id FROM subject").fetchone()
+
+    changed = client.put(
+        f"/api/subjects/{subject_id}/exam-date", json={"exam_date": "2027-02-12"}
+    )
+
+    assert changed.status_code == 200
+    assert changed.json()["exam_date"] == "2027-02-12"

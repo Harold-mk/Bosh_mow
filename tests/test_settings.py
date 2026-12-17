@@ -1,6 +1,10 @@
-"""Tests of the settings chosen at first launch (R11, R25) and of the interface."""
+"""Tests of the settings chosen at first launch (R11, R25), of the hour each evening
+starts (R36) and of the interface."""
 
 import sqlite3
+from dataclasses import replace
+
+import pytest
 
 from bosh_mow.settings import Settings, get_settings, save_settings
 
@@ -27,3 +31,23 @@ def test_the_reduced_sidebar_is_remembered(db: sqlite3.Connection) -> None:
     saved = get_settings(db)
     assert saved is not None
     assert saved.sidebar_collapsed is True
+
+
+def test_r36_each_evening_starts_at_its_hour(db: sqlite3.Connection) -> None:
+    settings = Settings(90, 180, "je rentre", "je lance la file du jour")
+    assert (settings.weekday_start, settings.weekend_start) == (19 * 60, 10 * 60)
+
+    save_settings(db, replace(settings, weekday_start=20 * 60 + 30))
+
+    saved = get_settings(db)
+    assert saved is not None
+    assert (saved.weekday_start, saved.weekend_start) == (20 * 60 + 30, 10 * 60)
+
+
+def test_an_evening_starts_within_its_day(db: sqlite3.Connection) -> None:
+    settings = Settings(90, 180, "je rentre", "je lance la file du jour")
+
+    with pytest.raises(ValueError):
+        save_settings(db, replace(settings, weekend_start=24 * 60))
+    with pytest.raises(ValueError):
+        save_settings(db, replace(settings, weekday_minutes=0))

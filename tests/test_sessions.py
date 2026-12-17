@@ -411,15 +411,35 @@ def test_the_next_notion_comes_from_the_closest_exam(db: sqlite3.Connection) -> 
     later, _ = make_subject(db, exam=date(2027, 3, 1))
     sooner, _ = make_subject(db, "Probabilités", date(2027, 1, 10), OTHER_STATEMENTS)
 
-    first = next_notion(db)
+    first = next_notion(db, TODAY)
     assert first is not None
     assert first.id == sooner
     session = start_notion(db, sooner, TODAY)
     finish(db, session.session_id, completed=True, day=TODAY)
 
-    following = next_notion(db)
+    following = next_notion(db, TODAY)
     assert following is not None
     assert following.id == later
+
+
+def test_r36_the_next_notion_comes_from_the_subject_furthest_behind(
+    db: sqlite3.Connection,
+) -> None:
+    make_subject(db, "Probabilités", date(2027, 1, 10), OTHER_STATEMENTS)
+    behind, _ = make_subject(db, exam=date(2027, 1, 20))
+    (subject_id, file_id) = db.execute(
+        "SELECT subject_id, id FROM resource WHERE file_name = 'Statistiques.pdf'"
+    ).fetchone()
+    _, second = chapter_ids(db, subject_id)
+    save_notions(
+        db, second, [NewNotion(f"Quartile {k}", "Q.", file_id, 7, 8) for k in (1, 2, 3)]
+    )
+
+    following = next_notion(db, TODAY)
+
+    # 4 notions left before January 13 are more behind than 2 before January 3.
+    assert following is not None
+    assert following.id == behind
 
 
 def test_a_notion_is_studied_once_its_questions_are_written(
@@ -430,7 +450,7 @@ def test_a_notion_is_studied_once_its_questions_are_written(
     db.execute("DELETE FROM question WHERE notion_id = ?", (waiting,))  # not written
     db.commit()
 
-    following = next_notion(db)
+    following = next_notion(db, TODAY)
 
     assert following is not None
     assert following.id == ready  # the closer exam waits for its questions

@@ -11,6 +11,7 @@ from bosh_mow.study.timetable import (
     Evenings,
     Slot,
     Topic,
+    by_urgency,
     chapter_topics,
     evening,
     past_evening,
@@ -109,6 +110,14 @@ def test_each_notion_goes_to_the_subject_furthest_behind_its_final() -> None:
     ]
 
 
+def test_the_subjects_furthest_behind_come_first() -> None:
+    soon = Course(1, final=MONDAY + timedelta(days=9), topics=notions(1, 4))
+    later = Course(2, final=MONDAY + timedelta(days=39), topics=notions(2, 6))
+    done = Course(3, final=MONDAY + timedelta(days=2), topics=())
+
+    assert by_urgency(MONDAY, [later, done, soon]) == [soon, later]
+
+
 def test_a_subject_whose_final_is_past_still_has_its_notions_planned() -> None:
     late = Course(1, final=MONDAY - timedelta(days=10), topics=notions(1, 3))
     ahead = Course(2, final=MONDAY + timedelta(days=60), topics=notions(2, 3))
@@ -196,4 +205,15 @@ def test_an_evening_without_the_minimum_shows_its_daily_queue_missed() -> None:
 
     assert [(shape([s])[0], s.state) for s in slots] == [
         (("19:00", "queue", 15), "missed")
+    ]
+
+
+def test_the_daily_queue_missed_comes_after_what_took_its_hour() -> None:
+    evaluation = Slot(at("19:00"), 90, "evaluation", state="done")
+
+    slots = past_evening(at("19:00"), [evaluation], successful=False)
+
+    assert [(shape([s])[0], s.state) for s in slots] == [
+        (("19:00", "evaluation", 90), "done"),
+        (("20:30", "queue", 15), "missed"),
     ]

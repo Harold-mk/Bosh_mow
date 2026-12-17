@@ -138,10 +138,19 @@ def plan(
 
 def past_evening(start: int, done: Sequence[Slot], successful: bool) -> list[Slot]:
     """An evening gone: what was done, at its hour; without the minimum session, its
-    daily queue missed, at the start of the evening (R26, R27)."""
+    daily queue missed, at the start of the evening or after what took its hour (R26,
+    R27)."""
     slots = sorted(done, key=lambda slot: slot.start)
     if not successful:
-        slots.insert(0, Slot(start, QUEUE_MINUTES, "queue", state="missed"))
+        missed = start
+        for slot in slots:
+            if (
+                slot.start < missed + QUEUE_MINUTES
+                and missed < slot.start + slot.minutes
+            ):
+                missed = slot.start + slot.minutes
+        slots.append(Slot(missed, QUEUE_MINUTES, "queue", state="missed"))
+        slots.sort(key=lambda slot: slot.start)
     return slots
 
 
@@ -182,19 +191,29 @@ def _with_topics(
     return given
 
 
+def by_urgency(day: date, courses: Sequence[Course]) -> list[Course]:
+    """The subjects with notions left, the furthest behind its final first."""
+    return sorted(
+        (course for course in courses if course.topics),
+        key=lambda course: _urgency(day, course, len(course.topics)),
+        reverse=True,
+    )
+
+
 def _furthest_behind(
     day: date, courses: Sequence[Course], left: Mapping[int, list[Topic]]
 ) -> Course | None:
-    """The subject with the most notions left per day before its final; a final
-    already past counts as one day left. On a tie, the closest final first."""
     behind = [course for course in courses if left[course.subject_id]]
     if not behind:
         return None
     return max(
-        behind,
-        key=lambda course: (
-            Fraction(len(left[course.subject_id]), max(1, (course.final - day).days)),
-            -course.final.toordinal(),
-            -course.subject_id,
-        ),
+        behind, key=lambda course: _urgency(day, course, len(left[course.subject_id]))
     )
+
+
+def _urgency(day: date, course: Course, left: int) -> tuple[Fraction, int, int]:
+    """How far behind its final a subject is: its notions left per day before its
+    final, a final already past counting as one day left. On a tie, the closest final
+    first."""
+    days = max(1, (course.final - day).days)
+    return (Fraction(left, days), -course.final.toordinal(), -course.subject_id)

@@ -36,6 +36,7 @@ from bosh_mow.study.queue import daily_queue
 from bosh_mow.study.repository import (
     Confidence,
     NewAnswer,
+    courses_left,
     day_sessions,
     due_questions,
     end_session,
@@ -47,6 +48,7 @@ from bosh_mow.study.repository import (
     undecided_thoughts,
 )
 from bosh_mow.study.scheduling import review
+from bosh_mow.study.timetable import by_urgency
 
 _shuffle = random.Random()
 
@@ -309,15 +311,20 @@ def finish(
     return day in successful_days(day_sessions(connection))
 
 
-def next_notion(connection: sqlite3.Connection) -> NotionToStudy | None:
-    """The next notion to study: the first one not studied yet whose questions are
-    written, in the active subject with the closest exam that has one."""
-    row = connection.execute(
-        f"{_SELECT_NOTION} WHERE s.status = 'active' AND n.studied_at IS NULL"
-        " AND EXISTS (SELECT 1 FROM question q WHERE q.notion_id = n.id)"
-        " ORDER BY s.exam_date, s.id, c.number, n.number LIMIT 1"
-    ).fetchone()
-    return NotionToStudy(*row) if row else None
+def next_notion(connection: sqlite3.Connection, day: date) -> NotionToStudy | None:
+    """The next notion to study, as the planning gives it (R36): in the subject
+    furthest behind its final exam, the first one not studied yet whose questions are
+    written; in the next subject while none is ready."""
+    for course in by_urgency(day, courses_left(connection)):
+        row = connection.execute(
+            f"{_SELECT_NOTION} WHERE c.subject_id = ? AND n.studied_at IS NULL"
+            " AND EXISTS (SELECT 1 FROM question q WHERE q.notion_id = n.id)"
+            " ORDER BY c.number, n.number LIMIT 1",
+            (course.subject_id,),
+        ).fetchone()
+        if row:
+            return NotionToStudy(*row)
+    return None
 
 
 def find_notion(connection: sqlite3.Connection, notion_id: int) -> NotionToStudy | None:

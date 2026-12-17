@@ -210,6 +210,36 @@ def composition(
     return parts
 
 
+def change_exam_date(
+    connection: sqlite3.Connection, subject_id: int, exam: date
+) -> None:
+    """Move the exam date of an active subject: its final exam and its mid-term follow
+    it, even once composed, as long as they are not started (R20)."""
+    row = connection.execute(
+        "SELECT date(created_at, 'localtime') FROM subject"
+        " WHERE id = ? AND status = 'active'",
+        (subject_id,),
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"Subject {subject_id} is not active.")
+    days = {
+        "final": final_day(exam),
+        "midterm": midterm_day(date.fromisoformat(row[0]), exam),
+    }
+    with connection:
+        connection.execute(
+            "UPDATE subject SET exam_date = ? WHERE id = ?",
+            (exam.isoformat(), subject_id),
+        )
+        for kind, day in days.items():
+            if day is not None:
+                connection.execute(
+                    "UPDATE evaluation SET day = ? WHERE subject_id = ? AND kind = ?"
+                    " AND started_at IS NULL",
+                    (day.isoformat(), subject_id, kind),
+                )
+
+
 def catch_up(connection: sqlite3.Connection, today: date, now: datetime) -> None:
     """What time brings, at the start of the app and on the list of the evaluations:
     copies whose time is up handed in (R21), compositions asked two days before (T7),

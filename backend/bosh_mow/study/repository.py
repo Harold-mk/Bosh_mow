@@ -1,5 +1,6 @@
-"""Storage of studying: the FSRS card of each question, the sessions, the answers, and
-the thoughts and wanderings noted during a session (R6 to R18)."""
+"""Storage of studying: the FSRS card of each question, the sessions, the answers, the
+thoughts and wanderings noted during a session (R6 to R18), and what is left to study
+(R36)."""
 
 import sqlite3
 from dataclasses import dataclass
@@ -8,12 +9,14 @@ from typing import Literal
 
 from fsrs import Card, State
 
+from bosh_mow.exams.dates import final_day
 from bosh_mow.study.days import DaySession, SessionKind
 from bosh_mow.study.queue import (
     SECONDS_PER_EXERCISE,
     SECONDS_PER_QUESTION,
     DueQuestion,
 )
+from bosh_mow.study.timetable import Course, Topic, chapter_topics
 
 type Confidence = Literal["sure", "hesitant", "guess"]  # sûr, hésitant, au hasard (R6)
 
@@ -242,3 +245,40 @@ def _iso(moment: datetime) -> str:
 
 def _moment(text: str) -> datetime:
     return datetime.fromisoformat(text)
+
+
+def courses_left(connection: sqlite3.Connection) -> list[Course]:
+    """What is left to study in each active subject, in the order of its course, with
+    the day of its final exam (R20): its notions not studied yet, and for a chapter not
+    cut yet, about a notion for every 6 pages (T1)."""
+    courses = []
+    subjects = connection.execute(
+        "SELECT id, exam_date FROM subject WHERE status = 'active'"
+        " ORDER BY exam_date, id"
+    ).fetchall()
+    for subject_id, exam in subjects:
+        topics: list[Topic] = []
+        chapters = connection.execute(
+            """
+            SELECT c.id, c.number, COALESCE(SUM(cs.last_page - cs.first_page + 1), 0)
+            FROM chapter c LEFT JOIN chapter_source cs ON cs.chapter_id = c.id
+            WHERE c.subject_id = ? GROUP BY c.id ORDER BY c.number
+            """,
+            (subject_id,),
+        ).fetchall()
+        for chapter_id, number, pages in chapters:
+            notions = connection.execute(
+                "SELECT id, number, title, studied_at FROM notion WHERE chapter_id = ?"
+                " ORDER BY number",
+                (chapter_id,),
+            ).fetchall()
+            if not notions:
+                topics.extend(chapter_topics(subject_id, number, pages))
+            topics.extend(
+                Topic(subject_id, number, notion_id, notion_number, title)
+                for notion_id, notion_number, title, studied_at in notions
+                if studied_at is None
+            )
+        final = final_day(date.fromisoformat(exam))
+        courses.append(Course(subject_id, final, tuple(topics)))
+    return courses
