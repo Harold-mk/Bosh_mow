@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import {
   askExercises,
   askQuestions,
@@ -7,6 +7,7 @@ import {
   type ExerciseSummary,
   getChapter,
   getSubject,
+  getUserQuestions,
   messageOf,
   type Notion,
   type QuestionSummary,
@@ -14,13 +15,18 @@ import {
   type Resource,
   type Subject,
   type TaskState,
+  type UserQuestion,
+  writeOnChapter,
 } from '../../api.ts'
+import { Icon } from '../../components/Icon.tsx'
 import { KeyFigure } from '../../components/KeyFigure.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
+import { Segmented } from '../../components/Segmented.tsx'
 import { count, pagesOf } from '../../format.ts'
 import './ChapterScreen.css'
 import { NotionsProposal } from './NotionsProposal.tsx'
+import { QuestionForm, WrittenList } from './WrittenQuestions.tsx'
 
 const FOLLOW_MS = 3000 // how often to look again while Claude writes questions
 const FORMATS = { mcq: 'QCM', value: 'Valeur', short: 'Réponse courte', open: 'Question ouverte' }
@@ -28,8 +34,7 @@ const KINDS = { worked: 'Exemple résolu', completion: 'À compléter', solo: 'P
 
 /** Chapitre: the notions of a chapter (R3), their questions and their exercises. Before
  *  the notions are validated, Claude's proposal; after, the writing of their questions
- *  (T2) and exercises (T3), and "Signaler". Mastery, reviews and the evaluation of the
- *  chapter come with their lots. */
+ *  (T2) and exercises (T3), "Signaler", and the questions the student writes (T4). */
 export function ChapterScreen() {
   const params = useParams()
   const subjectId = Number(params.subjectId)
@@ -133,9 +138,13 @@ type Props = {
 }
 
 /** The validated notions, then every question and exercise of the chapter with
- *  "Signaler". */
+ *  "Signaler", and the questions the student wrote (T4). */
 function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
+  const [search] = useSearchParams()
   const [error, setError] = useState<string>()
+  const [written, setWritten] = useState<UserQuestion[]>([])
+  const [tab, setTab] = useState(search.get('questions') === 'mine' ? 'mine' : 'all')
+  const [writing, setWriting] = useState(false) // the form "Créer une question" is open
   const { notions } = chapter
   const studied = notions.filter((notion) => notion.studied).length
   const next = notions.find((notion) => !notion.studied)
@@ -150,13 +159,41 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
   const exercisesAsked =
     exercises.length > 0 || notions.some((notion) => notion.exercise_writing !== null)
   const several = new Set(notions.map((notion) => notion.resource_id)).size > 1
+  const mine = new Set(written.map((one) => one.question_id))
+  const added = written.filter((one) => one.status === 'added').length
+
+  useEffect(() => {
+    getUserQuestions(subjectId, chapter.number).then(setWritten, (reason: unknown) =>
+      setError(messageOf(reason)),
+    )
+  }, [subjectId, chapter.number])
+
+  // While Claude completes a question written by the student, the list looks again.
+  const completing = written.some((one) => one.status === 'waiting')
+  useEffect(() => {
+    if (!completing) return
+    const timer = window.setInterval(() => {
+      getUserQuestions(subjectId, chapter.number).then(setWritten, () => {})
+    }, FOLLOW_MS)
+    return () => window.clearInterval(timer)
+  }, [completing, subjectId, chapter.number])
+
+  /** Show the chapter and the questions written as they now are. */
+  async function refresh() {
+    const [view, questions] = await Promise.all([
+      getChapter(subjectId, chapter.number),
+      getUserQuestions(subjectId, chapter.number),
+    ])
+    onChange(view)
+    setWritten(questions)
+  }
 
   /** Do something, then show the chapter as it now is. */
   async function act(action: () => Promise<unknown>) {
     try {
       setError(undefined)
       await action()
-      onChange(await getChapter(subjectId, chapter.number))
+      await refresh()
     } catch (reason) {
       setError(messageOf(reason))
     }
@@ -174,7 +211,7 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
         <KeyFigure
           label="Questions"
           value={questions.length - reported}
-          context={questionsContext(notions, reported)}
+          context={questionsContext(notions, reported, added)}
         />
         {exercisesAsked && (
           <KeyFigure
@@ -238,42 +275,83 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
           })}
         </ol>
       </section>
-      {questions.length > 0 && (
-        <section className="card chapter-section">
+      <section className="card chapter-section">
+        <div className="section-head">
           <h2>Questions du chapitre</h2>
-          <p className="hint">
-            Claude les écrit sans que tu les relises une à une : signale celles qui sont
-            fausses, elles sortent des révisions.
-          </p>
-          <ul className="question-list">
-            {questions.map(({ question, notion }) => (
-              <li key={question.id} className={question.reported ? 'reported' : undefined}>
-                <span className="question-text">
-                  <span lang="en">{question.statement}</span>
-                  <span className="chips">
-                    <span className="chip">
-                      Notion {chapter.number}.{notion.number}
+          {!writing && (
+            <button type="button" className="button ghost" onClick={() => setWriting(true)}>
+              <Icon name="plus" size={16} />
+              Créer une question
+            </button>
+          )}
+        </div>
+        <Segmented
+          label="Filtrer les questions"
+          options={[
+            { value: 'all', label: 'Toutes', count: questions.length },
+            { value: 'mine', label: 'Créées par toi', count: written.length },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+        {writing && (
+          <QuestionForm
+            onAdd={(statement) =>
+              act(async () => {
+                await writeOnChapter(subjectId, chapter.number, statement)
+                setWriting(false)
+                setTab('mine')
+              })
+            }
+            onCancel={() => setWriting(false)}
+          />
+        )}
+        {tab === 'mine' ? (
+          <WrittenList
+            questions={written}
+            notions={notions}
+            chapterNumber={chapter.number}
+            onChange={refresh}
+          />
+        ) : (
+          <>
+            <p className="hint">
+              Claude les écrit sans que tu les relises une à une : signale celles qui sont
+              fausses, elles sortent des révisions.
+            </p>
+            <ul className="question-list">
+              {questions.map(({ question, notion }) => (
+                <li key={question.id} className={question.reported ? 'reported' : undefined}>
+                  <span className="question-text">
+                    <span lang={mine.has(question.id) ? undefined : 'en'}>
+                      {question.statement}
                     </span>
-                    <span className="chip">{kind(question)}</span>
+                    <span className="chips">
+                      <span className="chip">
+                        Notion {chapter.number}.{notion.number}
+                      </span>
+                      <span className="chip">{kind(question)}</span>
+                      {mine.has(question.id) && <span className="chip">Créée par toi</span>}
+                    </span>
                   </span>
-                </span>
-                {question.reported ? (
-                  <span className="hint">Signalée</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="button ghost"
-                    title="Retirer cette question des révisions"
-                    onClick={() => act(() => reportQuestion(question.id))}
-                  >
-                    Signaler
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+                  {question.reported ? (
+                    <span className="hint">Signalée</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button ghost"
+                      title="Retirer cette question des révisions"
+                      onClick={() => act(() => reportQuestion(question.id))}
+                    >
+                      Signaler
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
       {exercises.length > 0 && (
         <section className="card chapter-section">
           <h2>Exercices du chapitre</h2>
@@ -403,7 +481,7 @@ function NotionStatus({ notion }: { notion: Notion }) {
 }
 
 /** One line under the number of questions. */
-function questionsContext(notions: Notion[], reported: number): string {
+function questionsContext(notions: Notion[], reported: number, written: number): string {
   const waiting = notions.filter((n) => n.questions.length === 0 && n.writing?.status !== 'failed')
   const failed = notions.filter((n) => n.questions.length === 0 && n.writing?.status === 'failed')
   if (waiting.length > 0) return `Claude écrit encore celles de ${count(waiting.length, 'notion')}`
@@ -411,6 +489,7 @@ function questionsContext(notions: Notion[], reported: number): string {
   if (reported > 0) {
     return `${count(reported, 'question signalée', 'questions signalées')}, hors des révisions`
   }
+  if (written > 0) return `dont ${count(written, 'créée par toi', 'créées par toi')}`
   return 'écrites par Claude, 7 par notion'
 }
 

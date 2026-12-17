@@ -109,11 +109,12 @@ def test_t4_a_question_from_a_passage_waits_for_claude(db: sqlite3.Connection) -
 
     question = get_user_question(db, asked)
     assert question is not None
-    assert (question.chapter_id, question.statement, question.page) == (
-        chapter_id,
-        WHY,
-        3,
-    )
+    assert (
+        question.chapter_id,
+        question.chapter_number,
+        question.statement,
+        question.page,
+    ) == (chapter_id, 1, WHY, 3)
     assert (question.status, question.proposal, question.question_id) == (
         "waiting",
         None,

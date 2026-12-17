@@ -124,3 +124,90 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* The title of a section with its action on the right (docs/maquettes/Chapitre). */
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* "Créer une question", then the review of a question written: a gray box whose
+   fields are white. */
+.question-form,
+.question-review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--color-background);
+}
+
+.question-form .field,
+.question-review .field {
+  background: var(--color-card);
+}
+
+.question-form textarea.field,
+.question-review textarea.field {
+  height: auto;
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.question-list li > .question-review {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+}
+
+.written-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-passage {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--color-border);
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.review-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The student's wording or Claude's: one to choose, ringed once chosen. */
+.wordings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wording {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 12px;
+  background: var(--color-card);
+  font: inherit;
+  line-height: 1.45;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wording[aria-checked='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--color-text);
+}

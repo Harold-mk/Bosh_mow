@@ -22,6 +22,7 @@ import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { fileSummary } from '../../format.ts'
 import { NotionEndCard } from './NotionEndCard.tsx'
+import { QuestionWriter } from './QuestionWriter.tsx'
 import type { Target } from './pageScroll.ts'
 import { clearHighlights, drawHighlights, overlapping, selectedPassages } from './passages.ts'
 import './Reader.css'
@@ -34,6 +35,8 @@ const ZOOM = { least: 80, most: 150, step: 10 } // in % of the width of the read
 const SAVE_AFTER = 1500 // ms on a page before it is noted as the last one read
 const TICK = 15 // seconds between two counts of the reading time
 const IDLE = 180 // seconds without a move: the student is not reading any more
+const WRITER_WIDTH = 360 // px: the window where a question is written on a passage
+const WRITER_HEIGHT = 300 // px, about: it stays within the reader
 
 /** Where the reader opens: a page, or the last page read within some pages (a
  *  chapter), or, with neither, the last page read of the file (R37). */
@@ -46,13 +49,22 @@ type Props = {
   free?: boolean // free reading (R37): its page and its time are noted
 }
 
-/** The selection, and what can be done with it, above it. */
-type Selected = { x: number; y: number; passages: NewHighlight[]; highlighted: Highlight[] }
+/** The selection, and what can be done with it, above it; `below` is under it. */
+type Selected = {
+  x: number
+  y: number
+  below: number
+  passages: NewHighlight[]
+  highlighted: Highlight[]
+}
+
+/** A question being written on a passage (T4), where it opens. */
+type Writing = { x: number; y: number; page: number; passage: string }
 
 /** Lecteur: a file as it is (R4), its outline and its pages, under a bar that always
- *  says where the reading is. A passage selected can be highlighted (R37); in free
- *  reading, each notion studied ends with a few questions (R37). The assistant comes
- *  later in lot 6. */
+ *  says where the reading is. A passage selected can be highlighted or made into a
+ *  question (R37, T4); in free reading, each notion studied ends with a few questions
+ *  (R37). The assistant comes later in lot 6. */
 export function Reader({ resourceId, opening = {}, back, free = false }: Props) {
   const [shown, setShown] = useState(resourceId) // another file of the subject can be read
   const [file, setFile] = useState<ResourceView>()
@@ -66,6 +78,7 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
   const [ends, setEnds] = useState<NotionEnd[]>([]) // free reading: the ends of notions
   const [drawn, setDrawn] = useState(0) // grows each time the text of a page is shown
   const [selected, setSelected] = useState<Selected>()
+  const [writing, setWriting] = useState<Writing>()
   const [error, setError] = useState<string>()
   const pages = useRef<HTMLDivElement>(null)
   const asked = useRef<Opening | undefined>(opening) // for the first file only
@@ -171,8 +184,9 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
     const place = range.getBoundingClientRect()
     const above = place.top - area.top - 44
     setSelected({
-      x: Math.max(8, Math.min(place.left - area.left, area.width - 240)),
+      x: Math.max(8, Math.min(place.left - area.left, area.width - 340)),
       y: above >= 4 ? above : place.bottom - area.top + 8,
+      below: place.bottom - area.top + 8,
       passages,
       highlighted: passages.flatMap((passage) => overlapping(highlights, passage)),
     })
@@ -200,6 +214,20 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
     }
   }
 
+  /** Write a question on the passage selected (T4), in a window under it. */
+  function writeQuestion() {
+    const box = pages.current
+    if (!selected || !box) return
+    window.getSelection()?.removeAllRanges()
+    setSelected(undefined)
+    setWriting({
+      x: Math.max(8, Math.min(selected.x, box.clientWidth - WRITER_WIDTH - 8)),
+      y: Math.max(8, Math.min(selected.below, box.clientHeight - WRITER_HEIGHT)),
+      page: selected.passages[0].page,
+      passage: selected.passages.map((passage) => passage.text).join(' '),
+    })
+  }
+
   function go(to: number) {
     if (!file) return
     const page = Math.min(Math.max(to, 1), file.page_count)
@@ -219,6 +247,7 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
     setFile(undefined)
     setHighlights([])
     setEnds([])
+    setWriting(undefined)
     setSelected(undefined)
     setShown(other)
   }
@@ -383,7 +412,28 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
               <Icon name="highlight" size={16} />
               {selected.highlighted.length > 0 ? 'Retirer le surlignage' : 'Surligner'}
             </button>
+            <button type="button" role="menuitem" onClick={writeQuestion}>
+              <Icon name="plus" size={16} />
+              Créer une question
+            </button>
           </div>
+        )}
+        {writing && file && (
+          <QuestionWriter
+            key={`${writing.page}-${writing.x}-${writing.y}`}
+            resourceId={file.id}
+            page={writing.page}
+            passage={writing.passage}
+            x={writing.x}
+            y={writing.y}
+            link={
+              free && subject
+                ? (question) =>
+                    `/matieres/${subject.id}/chapitres/${question.chapter_number}?questions=mine`
+                : undefined
+            }
+            onClose={() => setWriting(undefined)}
+          />
         )}
       </div>
     </div>

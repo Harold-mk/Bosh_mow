@@ -68,6 +68,7 @@ class Proposal:
 class UserQuestion:
     id: int
     chapter_id: int
+    chapter_number: int  # in its subject, from 1
     statement: str  # as written, in its language
     resource_id: int | None  # the file of its passage
     page: int | None  # the page of its passage; None from the Chapitre page
@@ -129,7 +130,9 @@ def get_user_question(
 ) -> UserQuestion | None:
     """A question written by the student and where it stands; None if it does not
     exist."""
-    row = connection.execute(f"{_SELECT} WHERE id = ?", (user_question_id,)).fetchone()
+    row = connection.execute(
+        f"{_SELECT} WHERE u.id = ?", (user_question_id,)
+    ).fetchone()
     return _user_question(connection, row) if row else None
 
 
@@ -138,7 +141,7 @@ def chapter_questions(
 ) -> list[UserQuestion]:
     """The questions written by the student on a chapter, the last one first."""
     rows = connection.execute(
-        f"{_SELECT} WHERE chapter_id = ? ORDER BY id DESC", (chapter_id,)
+        f"{_SELECT} WHERE u.chapter_id = ? ORDER BY u.id DESC", (chapter_id,)
     ).fetchall()
     return [_user_question(connection, row) for row in rows]
 
@@ -362,15 +365,16 @@ def remove_user_question(connection: sqlite3.Connection, user_question_id: int) 
 
 
 _SELECT = (
-    "SELECT id, chapter_id, statement, resource_id, page, passage, question_id"
-    " FROM user_question"
+    "SELECT u.id, u.chapter_id, c.number, u.statement, u.resource_id, u.page,"
+    " u.passage, u.question_id FROM user_question u"
+    " JOIN chapter c ON c.id = u.chapter_id"
 )
 
 
 def _user_question(
     connection: sqlite3.Connection, row: tuple[Any, ...]
 ) -> UserQuestion:
-    question_id: int | None = row[6]
+    question_id: int | None = row[7]
     task = latest_task_with(connection, TASK, "user_question_id", row[0])
     proposal = None
     if question_id is not None:
@@ -385,7 +389,7 @@ def _user_question(
     detail = (
         task.error if task is not None and status in ("waiting", "failed") else None
     )
-    return UserQuestion(*row[:6], status, detail, proposal, question_id)
+    return UserQuestion(*row[:7], status, detail, proposal, question_id)
 
 
 def _proposal(

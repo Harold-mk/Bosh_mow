@@ -554,6 +554,77 @@ export function reportQuestion(questionId: number): Promise<void> {
   return request('POST', `/questions/${questionId}/report`)
 }
 
+/** What Claude proposes for a question written by the student (T4). */
+export type QuestionProposal = {
+  notion_id: number
+  notion_title: string
+  type: 'concept' | 'calculation' | 'code'
+  level: 'recall' | 'explain' | 'apply' | 'analyze'
+  difficulty: number // 1 to 3
+  first_page: number
+  last_page: number
+  expected_answer: string
+  criteria: string[]
+  frequent_errors: string[]
+  reformulation: string | null // a clearer question: the student chooses
+  out_of_course: boolean // the answer is not in the document
+}
+
+/** A question written by the student (T4), from a passage or from the Chapitre page:
+ *  Claude completes it, then the student reviews it before it enters the reviews. */
+export type UserQuestion = {
+  id: number
+  chapter_id: number
+  chapter_number: number
+  statement: string // as written, in its language
+  resource_id: number | null // the file of its passage
+  page: number | null // the page of its passage; null from the Chapitre page
+  passage: string | null
+  status: 'waiting' | 'ready' | 'failed' | 'added'
+  detail: string | null // why it waits for Claude, or why it failed
+  proposal: QuestionProposal | null // once Claude has completed it
+  question_id: number | null // once added to the reviews
+}
+
+/** A question as the student adds it to the reviews, after reading Claude's
+ *  completion, or written alone while Claude is away. */
+export type Reviewed = Omit<QuestionProposal, 'notion_title' | 'reformulation' | 'out_of_course'> & {
+  statement: string
+}
+
+export function writeOnPassage(
+  resourceId: number,
+  written: { statement: string; page: number; passage: string },
+): Promise<UserQuestion> {
+  return request('POST', `/resources/${resourceId}/user-questions`, written)
+}
+
+export function writeOnChapter(
+  subjectId: number,
+  number: number,
+  statement: string,
+): Promise<UserQuestion> {
+  return request('POST', `/subjects/${subjectId}/chapters/${number}/user-questions`, { statement })
+}
+
+/** The questions written by the student on a chapter, the last one first. */
+export function getUserQuestions(subjectId: number, number: number): Promise<UserQuestion[]> {
+  return request('GET', `/subjects/${subjectId}/chapters/${number}/user-questions`)
+}
+
+export function addUserQuestion(id: number, reviewed: Reviewed): Promise<UserQuestion> {
+  return request('POST', `/user-questions/${id}/add`, reviewed)
+}
+
+/** Ask Claude again: at once if the question waits for it, anew if it failed. */
+export function retryUserQuestion(id: number): Promise<void> {
+  return request('POST', `/user-questions/${id}/retry`)
+}
+
+export function removeUserQuestion(id: number): Promise<void> {
+  return request('DELETE', `/user-questions/${id}`)
+}
+
 /** What an evaluation is (R19, R20, R24). */
 export type EvaluationKind = 'chapter' | 'midterm' | 'final' | 'retake' | 'retest'
 
