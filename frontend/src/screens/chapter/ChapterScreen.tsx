@@ -152,6 +152,7 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
     notion.questions.map((question) => ({ question, notion })),
   )
   const reported = questions.filter(({ question }) => question.reported).length
+  const due = questions.filter(({ question }) => question.due)
   const exercises = notions.flatMap((notion) =>
     notion.exercises.map((exercise) => ({ exercise, notion })),
   )
@@ -159,7 +160,6 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
   const exercisesAsked =
     exercises.length > 0 || notions.some((notion) => notion.exercise_writing !== null)
   const several = new Set(notions.map((notion) => notion.resource_id)).size > 1
-  const mine = new Set(written.map((one) => one.question_id))
   const added = written.filter((one) => one.status === 'added').length
 
   useEffect(() => {
@@ -289,6 +289,7 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
           label="Filtrer les questions"
           options={[
             { value: 'all', label: 'Toutes', count: questions.length },
+            { value: 'due', label: 'À réviser', count: due.length },
             { value: 'mine', label: 'Créées par toi', count: written.length },
           ]}
           value={tab}
@@ -315,15 +316,12 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
           />
         ) : (
           <>
-            <p className="hint">
-              Claude les écrit sans que tu les relises une à une : signale celles qui sont
-              fausses, elles sortent des révisions.
-            </p>
+            <p className="hint">{listHint(tab, due.length)}</p>
             <ul className="question-list">
-              {questions.map(({ question, notion }) => (
+              {(tab === 'due' ? due : questions).map(({ question, notion }) => (
                 <li key={question.id} className={question.reported ? 'reported' : undefined}>
                   <span className="question-text">
-                    <span lang={mine.has(question.id) ? undefined : 'en'}>
+                    <span lang={question.written ? undefined : 'en'}>
                       {question.statement}
                     </span>
                     <span className="chips">
@@ -331,7 +329,7 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
                         Notion {chapter.number}.{notion.number}
                       </span>
                       <span className="chip">{kind(question)}</span>
-                      {mine.has(question.id) && <span className="chip">Créée par toi</span>}
+                      {question.written && <span className="chip">Créée par toi</span>}
                     </span>
                   </span>
                   {question.reported ? (
@@ -491,6 +489,16 @@ function questionsContext(notions: Notion[], reported: number, written: number):
   }
   if (written > 0) return `dont ${count(written, 'créée par toi', 'créées par toi')}`
   return 'écrites par Claude, 7 par notion'
+}
+
+/** What a list of questions shows: all of them, or those of the daily queue. */
+function listHint(tab: string, due: number): string {
+  if (tab !== 'due') {
+    return 'Claude les écrit sans que tu les relises une à une : signale celles qui sont fausses, elles sortent des révisions.'
+  }
+  return due > 0
+    ? 'Elles sont dans ta file du jour : tu les reverras à ta prochaine séance.'
+    : "Aucune question de ce chapitre n'est à revoir pour l'instant."
 }
 
 function kind(question: QuestionSummary): string {

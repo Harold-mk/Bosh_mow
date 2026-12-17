@@ -294,7 +294,7 @@ export function QuestionCard({
           ))}
       </div>
       <div className="statement">
-        <h1 lang="en">{question.statement}</h1>
+        <h1 lang={langOf(question)}>{question.statement}</h1>
         <span className="label">{note ?? noteOf(question)}</span>
       </div>
       {problem && <Notice>{problem}</Notice>}
@@ -519,12 +519,12 @@ function Corrected({
           une fois corrigé : prends le temps de lire l'explication.
         </p>
       )}
-      {grading && <ClaudeGrading grading={grading} />}
+      {grading && <ClaudeGrading grading={grading} lang={langOf(question)} />}
       {correction && question.format !== 'mcq' && (
         <div className="correction">
           <span className="label">Correction</span>
           {question.format === 'open' ? (
-            <span lang="en">{correction.expected}</span>
+            <span lang={langOf(question)}>{correction.expected}</span>
           ) : (
             <span>
               Réponse attendue : <strong>{correction.expected}</strong>
@@ -599,8 +599,8 @@ function Options({
 }
 
 /** What Claude says of an open answer (T6): each criterion met or not, with its
- *  sentence, the comment, then the model answer. */
-function ClaudeGrading({ grading }: { grading: GradingState }) {
+ *  sentence, the comment, then the model answer, in the language of the question. */
+function ClaudeGrading({ grading, lang }: { grading: GradingState; lang?: string }) {
   const by = grading.provisional ? 'le modèle local' : 'Claude'
   return (
     <>
@@ -610,11 +610,12 @@ function ClaudeGrading({ grading }: { grading: GradingState }) {
           criteria={grading.criteria}
           comment={grading.comment}
           title={`Critères vérifiés par ${by}`}
+          lang={lang}
         />
       )}
       <div className="correction">
         <span className="label">Correction</span>
-        <span lang="en">{grading.expected_answer}</span>
+        <span lang={lang}>{grading.expected_answer}</span>
       </div>
     </>
   )
@@ -648,17 +649,20 @@ export function GradingNotes({ grading }: { grading: GradingState }) {
 }
 
 /** The criteria of a grading, met or not, each with Claude's sentence, then its
- *  comment; `summary` above them, such as the points of an exercise. */
+ *  comment; `summary` above them, such as the points of an exercise. The criteria are
+ *  in English (R5), unless the student wrote the question (T4). */
 export function CriteriaChecked({
   criteria,
   comment,
   title,
   summary,
+  lang = 'en',
 }: {
   criteria: CriterionResult[]
   comment: string | null
   title: string
   summary?: string
+  lang?: string
 }) {
   return (
     <div className="criteria">
@@ -674,7 +678,7 @@ export function CriteriaChecked({
               <span className="visually-hidden">
                 {result.met ? 'Rempli : ' : 'Non rempli : '}
               </span>
-              <span lang="en">{result.criterion}</span>
+              <span lang={lang}>{result.criterion}</span>
               <span className="criterion-comment">{result.comment}</span>
             </span>
           </li>
@@ -683,4 +687,10 @@ export function CriteriaChecked({
       {comment && <p className="claude-comment">{comment}</p>}
     </div>
   )
+}
+
+/** The language of a question: English (R5), or none said when the student wrote it
+ *  in their own words (T4). */
+function langOf(question: QuestionToAsk): string | undefined {
+  return question.written ? undefined : 'en'
 }

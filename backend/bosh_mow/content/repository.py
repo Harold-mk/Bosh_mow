@@ -30,7 +30,7 @@ class NewQuestion:
     level: Level
     format: Format
     difficulty: int  # 1 (easy) to 3 (hard)
-    statement: str  # in English (R5)
+    statement: str  # in English (R5); in its own words if the student wrote it (T4)
     first_page: int
     last_page: int
     content: dict[str, Any]  # what its format needs (see migrations 008 and 015)
@@ -43,6 +43,7 @@ class Question(NewQuestion):
     id: int
     notion_id: int
     reported: bool  # "Signaler": out of the reviews
+    written: bool = field(default=False, kw_only=True)  # by the student (T4)
 
     @property
     def dated(self) -> bool:
@@ -285,12 +286,14 @@ def _insert_questions(
 
 _SELECT_QUESTION = (
     "SELECT role, type, level, format, difficulty, statement, first_page, last_page,"
-    " content, id, notion_id, reported_at IS NOT NULL, exercise FROM question"
+    " content, id, notion_id, reported_at IS NOT NULL, exercise,"
+    " EXISTS (SELECT 1 FROM user_question u WHERE u.question_id = question.id)"
+    " FROM question"
 )
 
 
 def _question(row: tuple[Any, ...]) -> Question:
-    *fields, content, question_id, notion_id, reported, exercise = row
+    *fields, content, question_id, notion_id, reported, exercise, written = row
     return Question(
         *fields,
         json.loads(content),
@@ -298,4 +301,5 @@ def _question(row: tuple[Any, ...]) -> Question:
         notion_id,
         bool(reported),
         exercise=exercise,
+        written=bool(written),
     )

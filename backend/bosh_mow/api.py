@@ -106,6 +106,7 @@ from bosh_mow.study.repository import (
     add_thought,
     add_wandering,
     decide_thought,
+    due_questions,
     undecided_thoughts,
 )
 from bosh_mow.study.sessions import (
@@ -356,6 +357,8 @@ class QuestionSummary:
     format: str
     statement: str
     reported: bool
+    written: bool  # by the student (T4), in their words
+    due: bool  # in the daily queue now
 
 
 @dataclass(frozen=True)
@@ -1091,6 +1094,7 @@ def _chapter_view(db: sqlite3.Connection, chapter_id: int) -> ChapterView:
     number, title, role = db.execute(
         "SELECT number, title, role FROM chapter WHERE id = ?", (chapter_id,)
     ).fetchone()
+    due = {q.question_id for q in due_questions(db, datetime.now(UTC))}
     notions = [
         NotionWithQuestions(
             notion.id,
@@ -1102,7 +1106,15 @@ def _chapter_view(db: sqlite3.Connection, chapter_id: int) -> ChapterView:
             notion.last_page,
             notion.studied,
             [
-                QuestionSummary(q.id, q.role, q.format, q.statement, q.reported)
+                QuestionSummary(
+                    q.id,
+                    q.role,
+                    q.format,
+                    q.statement,
+                    q.reported,
+                    q.written,
+                    q.id in due,
+                )
                 for q in get_questions(db, notion.id)
             ],
             questions_state(db, notion.id),

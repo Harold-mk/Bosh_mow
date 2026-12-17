@@ -105,6 +105,7 @@ def test_r3_validated_notions_are_saved_with_their_questions(
         "id": mcq.id,
         "notion_id": first,
         "reported": False,
+        "written": False,  # by Claude (T2)
     }
     assert value.content == {"value": 4, "tolerance": 0.01}
     assert get_questions(db, second) == []

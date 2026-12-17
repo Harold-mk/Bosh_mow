@@ -33,6 +33,7 @@ from bosh_mow.content.user_questions import (
 )
 from bosh_mow.paths import DataFolder
 from bosh_mow.study.repository import get_card
+from bosh_mow.study.sessions import next_question, start_queue
 from bosh_mow.subjects.repository import chapter_ids
 
 NOW = datetime(2026, 12, 17, 18, 0, tzinfo=UTC)
@@ -318,6 +319,25 @@ def test_t4_a_question_is_added_only_complete(
 
     with pytest.raises(ValueError, match=problem):
         add_to_reviews(db, asked, reviewed(notion_id, **changes), NOW)
+
+
+def test_t4_the_question_added_is_shown_as_the_students_own(
+    db: sqlite3.Connection, tmp_path: Path
+) -> None:
+    _, chapter_id, notion_id = variance(db)
+    mark_studied(db, notion_id)
+    asked = from_chapter(db, chapter_id, WHY)
+    yesterday = NOW - timedelta(days=1)
+    question_id = add_to_reviews(db, asked, reviewed(notion_id), yesterday)
+    client = TestClient(create_app(DataFolder(tmp_path)))
+
+    shown = next_question(db, start_queue(db, NOW.date(), NOW), NOW)
+    (notion,) = client.get("/api/subjects/1/chapters/1").json()["notions"]
+
+    assert shown is not None and (shown.id, shown.written) == (question_id, True)
+    listed = {q["id"]: (q["written"], q["due"]) for q in notion["questions"]}
+    assert listed.pop(question_id) == (True, True)  # in French; due in the queue
+    assert set(listed.values()) == {(False, False)}  # Claude's, not studied yet
 
 
 def test_t4_a_draft_is_removed_but_not_a_question_added(

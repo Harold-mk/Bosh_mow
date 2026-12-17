@@ -94,7 +94,7 @@ export type QuestionToAsk = {
   id: number
   role: 'pretest' | 'review'
   format: 'mcq' | 'value' | 'short' | 'open' // the open answer is graded by Claude (T6)
-  statement: string // in English (R5)
+  statement: string // in English (R5), or in the student's words (T4)
   options: OptionToAsk[] // an MCQ only
   tolerance: number | null // a value only: relative, 0.01 for 1 %
   subject: string
@@ -102,6 +102,7 @@ export type QuestionToAsk = {
   first_page: number
   last_page: number
   exercise: ExerciseView | null // an exercise (T3), asked without confidence
+  written: boolean // by the student (T4)
 }
 
 /** An example worked step by step, to read before a solo problem (R14). */
@@ -467,8 +468,10 @@ export type QuestionSummary = {
   id: number
   role: 'pretest' | 'review'
   format: 'mcq' | 'value' | 'short' | 'open'
-  statement: string // in English (R5)
+  statement: string // in English (R5), or in the student's words (T4)
   reported: boolean // "Signaler": out of the reviews
+  written: boolean // by the student (T4)
+  due: boolean // in the daily queue now
 }
 
 /** An exercise of a notion (T3, R14): an example worked step by step, a problem to

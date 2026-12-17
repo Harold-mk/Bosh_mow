@@ -88,7 +88,7 @@ class QuestionToAsk:
     id: int
     role: str
     format: str  # mcq, value, short or open
-    statement: str
+    statement: str  # in English (R5), or in the student's words (T4)
     options: list[OptionToAsk]  # an MCQ only
     tolerance: float | None  # a value only: relative, 0.01 for 1 %
     subject: str
@@ -96,6 +96,7 @@ class QuestionToAsk:
     first_page: int
     last_page: int
     exercise: ExerciseView | None = None  # an exercise (T3), asked without confidence
+    written: bool = False  # by the student (T4)
 
 
 @dataclass(frozen=True)
@@ -465,6 +466,7 @@ def _to_ask(
         question.first_page,
         question.last_page,
         _exercise_view(connection, question, in_review),
+        question.written,
     )
 
 
