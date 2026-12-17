@@ -1,0 +1,34 @@
+.switch {
+  flex: none;
+  display: inline-flex;
+  justify-content: flex-start;
+  width: 40px;
+  height: 24px;
+  padding: 2px;
+  border: none;
+  border-radius: 12px;
+  background: var(--color-border);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.switch[aria-checked='true'] {
+  justify-content: flex-end;
+  background: var(--color-text);
+}
+
+.switch:hover {
+  filter: brightness(0.96);
+}
+
+.switch:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.switch span {
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--color-card);
+}

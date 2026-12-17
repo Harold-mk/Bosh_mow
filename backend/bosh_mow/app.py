@@ -15,6 +15,7 @@ import webview
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from bosh_mow import reminder
 from bosh_mow.ai.claude import ClaudeEngine
 from bosh_mow.ai.gateway import Gateway
 from bosh_mow.ai.ollama import OllamaEngine
@@ -66,9 +67,22 @@ def main() -> None:
     parser.add_argument(
         "--dev", action="store_true", help="show the Vite dev server (npm run dev)"
     )
-    dev = parser.parse_args().dev
+    parser.add_argument(
+        "--reminder",
+        action="store_true",
+        help="remind the plan if the minimum session is not done, then end (R25)",
+    )
+    arguments = parser.parse_args()
+    dev = arguments.dev
 
     folder = default_data_folder()
+    if arguments.reminder:
+        with closing(connect(folder.database)) as connection:
+            apply_migrations(connection)
+            reminder.remind(
+                connection, folder, date.today(), reminder.show_toast, reminder.app_open
+            )
+        return
     with closing(connect(folder.database)) as connection:
         apply_migrations(connection)
         gradings.resume_gradings(connection)  # those cut by the end of the app
@@ -80,7 +94,7 @@ def main() -> None:
     local = Gateway(OllamaEngine(), folder.ai_log)
     grade = grade_with_fallback(claude, local)
     check = partial(grade_open, claude)
-    api = create_app(folder, grade)
+    api = create_app(folder, grade, reminder.schedule)
 
     if dev:
         port, url = DEV_API_PORT, DEV_FRONTEND_URL
@@ -110,8 +124,11 @@ def main() -> None:
     }
     start_worker(folder.database, handlers, threading.Event())
     start_server(api, port)
+    # While it is open, the app reminds the plan itself, not Windows (R25).
+    folder.running.write_text(str(port))
     webview.create_window("Bosh mow", url, js_api=WindowApi())
     webview.start()  # returns when the window is closed, which ends the app
+    folder.running.unlink(missing_ok=True)
 
 
 def free_port() -> int:

@@ -52,6 +52,7 @@ export function WelcomeScreen({ onDone }: Props) {
         sidebar_collapsed: false,
         weekday_start: 19 * 60,
         weekend_start: 10 * 60,
+        reminder: false, // it asks Windows for tasks: switched on in the planning
       })
       onDone(saved)
       navigate('/matieres/nouvelle', { replace: true })

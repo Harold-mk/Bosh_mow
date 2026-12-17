@@ -10,6 +10,7 @@ import {
 import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { Segmented } from '../../components/Segmented.tsx'
+import { Switch } from '../../components/Switch.tsx'
 import { duration, shortDate } from '../../format.ts'
 
 const WEEKDAY_MINUTES = [60, 90, 120]
@@ -22,13 +23,14 @@ type Props = {
 }
 
 /** Réglages du planning: the hour and the time of the evenings, saved as soon as they
- *  change, so that the grid follows at once (R36); the plan "si… alors…" (R25); and
- *  the exam dates, which each subject page changes. */
+ *  change, so that the grid follows at once (R36); the plan "si… alors…" and its
+ *  reminder (R25); and the exam dates, which each subject page changes. */
 export function PlanningSettings({ settings, onSaved, onClose }: Props) {
   const [planIf, setPlanIf] = useState(settings.plan_if)
   const [planThen, setPlanThen] = useState(settings.plan_then)
   const [subjects, setSubjects] = useState<SubjectSummary[]>()
   const [error, setError] = useState<string>()
+  const [saving, setSaving] = useState(false)
   const dialog = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -39,10 +41,13 @@ export function PlanningSettings({ settings, onSaved, onClose }: Props) {
 
   async function save(changes: Partial<Settings>) {
     setError(undefined)
+    setSaving(true)
     try {
       onSaved(await saveSettings({ ...settings, ...changes }))
     } catch (reason) {
       setError(messageOf(reason))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -126,6 +131,21 @@ export function PlanningSettings({ settings, onSaved, onClose }: Props) {
           <p className="hint">
             Un plan précis, lié à un moment de ta journée, double tes chances de t'y tenir.
           </p>
+          <div className="planning-reminder">
+            <span>
+              <span className="planning-reminder-label">Rappel à l'heure du plan</span>
+              <span className="hint">
+                Une notification de Windows au début de ta soirée, sauf si la séance minimum
+                est déjà faite. Un clic dessus ouvre Bosh mow.
+              </span>
+            </span>
+            <Switch
+              label="Rappel à l'heure du plan"
+              on={settings.reminder}
+              disabled={saving}
+              onChange={(on) => void save({ reminder: on })}
+            />
+          </div>
         </div>
         <div className="planning-settings-part">
           <h3>Dates d'examen</h3>

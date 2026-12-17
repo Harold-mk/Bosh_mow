@@ -21,6 +21,11 @@ class DataFolder:
         return self.root / "resources"
 
     @property
+    def running(self) -> Path:
+        """The port of the app while it is open, for the reminder (R25)."""
+        return self.root / "running"
+
+    @property
     def ai_log(self) -> Path:
         """The log of the AI calls, one JSON line per call."""
         return self.root / "logs" / "ai_calls.jsonl"

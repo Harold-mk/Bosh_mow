@@ -364,3 +364,24 @@
 .planning-exams a {
   text-decoration: none;
 }
+
+/* The switch of the reminder, under the plan (R25). */
+.planning-reminder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: center;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+}
+
+.planning-reminder > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.planning-reminder-label {
+  font-size: 13px;
+  font-weight: 500;
+}

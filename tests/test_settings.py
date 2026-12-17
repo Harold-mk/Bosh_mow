@@ -51,3 +51,16 @@ def test_an_evening_starts_within_its_day(db: sqlite3.Connection) -> None:
         save_settings(db, replace(settings, weekend_start=24 * 60))
     with pytest.raises(ValueError):
         save_settings(db, replace(settings, weekday_minutes=0))
+
+
+def test_r25_the_reminder_is_off_until_it_is_switched_on(
+    db: sqlite3.Connection,
+) -> None:
+    settings = Settings(90, 180, "je rentre", "je lance la file du jour")
+    assert settings.reminder is False
+
+    save_settings(db, replace(settings, reminder=True))
+
+    saved = get_settings(db)
+    assert saved is not None
+    assert saved.reminder is True

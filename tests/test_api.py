@@ -88,7 +88,12 @@ def test_settings_are_null_until_the_first_launch_is_completed(
 
     # The first launch does not ask the hour of the evenings: 19 h, and 10 h at the
     # weekend (R36).
-    saved = {**settings, "weekday_start": 19 * 60, "weekend_start": 10 * 60}
+    saved = {
+        **settings,
+        "weekday_start": 19 * 60,
+        "weekend_start": 10 * 60,
+        "reminder": False,  # switched on in the planning (R25)
+    }
 
     assert client.get("/api/settings").json() is None
     assert client.put("/api/settings", json=settings).json() == saved

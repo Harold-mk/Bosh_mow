@@ -1,5 +1,6 @@
 """Settings chosen at first launch, study time per day (R11) and plan (R25), the hour
-each evening starts (R36), and the choices that the interface remembers."""
+each evening starts (R36), its reminder, and the choices that the interface
+remembers."""
 
 import sqlite3
 from dataclasses import dataclass
@@ -16,17 +17,20 @@ class Settings:
     sidebar_collapsed: bool = False
     weekday_start: int = 19 * 60  # minutes after midnight
     weekend_start: int = 10 * 60
+    reminder: bool = False  # a Windows notification at the hour of the plan (R25)
 
 
 def get_settings(connection: sqlite3.Connection) -> Settings | None:
     """The saved settings, or None as long as the first launch is not completed."""
     row = connection.execute(
         "SELECT weekday_minutes, weekend_minutes, plan_if, plan_then,"
-        " sidebar_collapsed, weekday_start, weekend_start FROM settings"
+        " sidebar_collapsed, weekday_start, weekend_start, reminder FROM settings"
     ).fetchone()
     if row is None:
         return None
-    weekday, weekend, plan_if, plan_then, collapsed, weekday_start, weekend_start = row
+    weekday, weekend, plan_if, plan_then, collapsed, weekday_start, weekend_start = row[
+        :7
+    ]
     return Settings(
         weekday,
         weekend,
@@ -35,11 +39,12 @@ def get_settings(connection: sqlite3.Connection) -> Settings | None:
         bool(collapsed),
         weekday_start,
         weekend_start,
+        bool(row[7]),
     )
 
 
-def save_settings(connection: sqlite3.Connection, settings: Settings) -> None:
-    """Save the settings, replacing the previous ones."""
+def check_settings(settings: Settings) -> None:
+    """Refuse a day without time, or an evening that does not start within its day."""
     if min(settings.weekday_minutes, settings.weekend_minutes) <= 0:
         raise ValueError("Le temps d'étude d'un jour doit être positif.")
     if not all(
@@ -47,11 +52,16 @@ def save_settings(connection: sqlite3.Connection, settings: Settings) -> None:
         for start in (settings.weekday_start, settings.weekend_start)
     ):
         raise ValueError("Une soirée commence entre 0 h et 23 h 59.")
+
+
+def save_settings(connection: sqlite3.Connection, settings: Settings) -> None:
+    """Save the settings, replacing the previous ones."""
+    check_settings(settings)
     with connection:
         connection.execute(
             "INSERT OR REPLACE INTO settings (id, weekday_minutes, weekend_minutes,"
-            " plan_if, plan_then, sidebar_collapsed, weekday_start, weekend_start)"
-            " VALUES (1, ?, ?, ?, ?, ?, ?, ?)",
+            " plan_if, plan_then, sidebar_collapsed, weekday_start, weekend_start,"
+            " reminder) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 settings.weekday_minutes,
                 settings.weekend_minutes,
@@ -60,5 +70,6 @@ def save_settings(connection: sqlite3.Connection, settings: Settings) -> None:
                 settings.sidebar_collapsed,
                 settings.weekday_start,
                 settings.weekend_start,
+                settings.reminder,
             ),
         )

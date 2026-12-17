@@ -10,6 +10,7 @@ export type Settings = {
   sidebar_collapsed: boolean
   weekday_start: number // the hour each evening starts, in minutes after midnight (R36)
   weekend_start: number
+  reminder: boolean // a Windows notification at the hour of the plan (R25)
 }
 
 export type Role = 'core' | 'secondary'

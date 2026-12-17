@@ -147,7 +147,10 @@ export function PlanningScreen() {
             </p>
             <p className="hint">
               Ta soirée commence à {hour(settings.weekday_start)} en semaine et à{' '}
-              {hour(settings.weekend_start)} le week-end.
+              {hour(settings.weekend_start)} le week-end.{' '}
+              {settings.reminder
+                ? "Bosh mow te le rappelle à l'heure prévue, sauf si la séance minimum est déjà faite."
+                : 'Le rappel se règle dans les réglages du planning.'}
             </p>
           </section>
           <section className="card planning-note">

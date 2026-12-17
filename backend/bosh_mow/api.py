@@ -6,7 +6,7 @@ rule (400). The messages meant for the student are in French.
 """
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -56,7 +56,8 @@ from bosh_mow.exams.planning import (
 )
 from bosh_mow.exams.taking import Exam, get_exam, hand_in, start_exam
 from bosh_mow.paths import DataFolder
-from bosh_mow.settings import Settings, get_settings, save_settings
+from bosh_mow.reminder import to_schedule
+from bosh_mow.settings import Settings, check_settings, get_settings, save_settings
 from bosh_mow.stats.activity import Period
 from bosh_mow.stats.figures import (
     SessionReport,
@@ -134,12 +135,18 @@ from bosh_mow.subjects.repository import (
 router = APIRouter(prefix="/api")
 
 
-def create_app(folder: DataFolder, grade: Grader | None = None) -> FastAPI:
+def create_app(
+    folder: DataFolder,
+    grade: Grader | None = None,
+    schedule: Callable[[Settings], None] | None = None,
+) -> FastAPI:
     """The API, working on the data in `folder`; `grade` grades the open answers at
-    once (T6), and without it they cannot be sent."""
+    once (T6), and without it they cannot be sent; `schedule` asks Windows for the
+    reminder of the plan (R25), and without it nothing is asked."""
     app = FastAPI(title="Bosh mow", version=__version__)
     app.state.folder = folder
     app.state.grade = grade
+    app.state.schedule = schedule
     app.include_router(router)
     app.add_exception_handler(ValueError, _broken_rule)
     return app
@@ -180,7 +187,13 @@ def read_settings(db: Database) -> Settings | None:
 
 
 @router.put("/settings")
-def write_settings(settings: Settings, db: Database) -> Settings:
+def write_settings(settings: Settings, db: Database, request: Request) -> Settings:
+    """Save the settings; Windows is asked first when the reminder changes, and
+    nothing is saved if it refuses."""
+    check_settings(settings)
+    schedule = request.app.state.schedule
+    if schedule is not None and to_schedule(get_settings(db), settings):
+        schedule(settings)
     save_settings(db, settings)
     return settings
 
