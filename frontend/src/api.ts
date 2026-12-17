@@ -690,6 +690,111 @@ export function listPastEvaluations(): Promise<PastEvaluation[]> {
 }
 
 /** The message to show for an error caught from a call. */
+/** The statistics: over 4 weeks, or since the first day of study. */
+export type Period = 'four_weeks' | 'all'
+
+/** Answers right out of those given; the percent is rounded down. */
+export type RateView = { right: number; given: number; percent: number }
+
+/** How much of a subject is mastered (R29): each chapter weighs its pages, and a
+ *  chapter not cut into notions yet counts as nothing mastered. */
+export type MasteryView = {
+  percent: number
+  mastered: number // notions mastered
+  notions: number // those of the chapters cut so far
+  chapters_cut: number
+  chapters: number
+  reached: boolean // 80 % once every chapter is cut
+}
+
+/** The answers right for a confidence (R6), for those given with it. */
+export type CalibrationLine = {
+  confidence: Confidence
+  right: number
+  given: number
+  percent: number
+}
+
+/** The Statistiques page, computed from the history on each request (R28). */
+export type Statistics = {
+  period: Period
+  first_day: string // YYYY-MM-DD
+  days: number // in the period, today included
+  minutes: number
+  successful_days: number // the minimum session done (R26)
+  answers: RateView
+  subjects: {
+    id: number
+    name: string
+    mastery: MasteryView
+    answers: RateView // over the period
+    minutes: number // over the period
+  }[]
+  calibration: CalibrationLine[]
+  calibration_sentence: string
+  wanderings: number // "J'ai décroché" (R18)
+  thoughts: number // put in the parking (R17)
+  fragile_hour: number | null // the hour when the mind wandered most often
+}
+
+/** A day with study time, or done (R26). */
+export type StudyDay = {
+  day: string // YYYY-MM-DD
+  review: number // minutes of daily queue
+  notions: number // minutes of new notions
+  successful: boolean
+}
+
+/** The key figures of a subject (S9), since its start. */
+export type SubjectFigures = {
+  mastery: MasteryView
+  retention: RateView // right answers to questions asked again after 7 days or more
+  minutes: number
+  calibration: CalibrationLine[]
+}
+
+/** Questions of a session coming back, on a day of the week to come or in weeks. */
+export type DueView = { day: string | null; weeks: number | null; count: number; priority: number }
+
+/** The report of a sitting: its daily queue, then the notions studied after it. */
+export type SessionReport = {
+  minutes: number
+  queue_answers: number
+  notion_answers: number
+  answers: RateView
+  notions: {
+    id: number
+    subject: string
+    chapter_number: number
+    number: number
+    title: string
+    test: RateView // its questions answered in the session, its pretests aside
+  }[]
+  calibration: CalibrationLine[]
+  next_reviews: DueView[]
+  wanderings: number
+  today_minutes: number // toward the minimum of the day
+  minimum_done: boolean // the day is successful (R26)
+  successful_days: number
+}
+
+export function getStatistics(period: Period): Promise<Statistics> {
+  return request('GET', `/stats?period=${period}`)
+}
+
+export function getStudyDays(): Promise<StudyDay[]> {
+  return request('GET', '/stats/days')
+}
+
+export function getSubjectFigures(subjectId: number): Promise<SubjectFigures> {
+  return request('GET', `/subjects/${subjectId}/figures`)
+}
+
+export function getSessionReport(sessionIds: number[]): Promise<SessionReport> {
+  const ids = sessionIds.map((id) => `ids=${id}`).join('&')
+  return request('GET', `/sessions/report?${ids}`)
+}
+
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }

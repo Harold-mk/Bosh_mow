@@ -99,8 +99,21 @@ function formatDate(isoDate: string, month: 'short' | 'long'): string {
   return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month, year }).format(date)
 }
 
+/** A local date as a calendar date 'YYYY-MM-DD'. */
+export function isoDay(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+/** The calendar date `days` after another (before, when negative). */
+export function addDays(isoDate: string, days: number): string {
+  const date = localDate(isoDate)
+  date.setDate(date.getDate() + days)
+  return isoDay(date)
+}
+
 /** Midnight of a calendar date, in local time (new Date('2027-01-15') would be UTC). */
-function localDate(isoDate: string): Date {
+export function localDate(isoDate: string): Date {
   const [year, month, day] = isoDate.split('-').map(Number)
   return new Date(year, month - 1, day)
 }

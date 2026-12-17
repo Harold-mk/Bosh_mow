@@ -21,6 +21,13 @@ const PATHS = {
       <path d="M9 13l2.2 2.2L15.2 11" />
     </>
   ),
+  stats: (
+    <>
+      <rect x="4" y="12" width="4" height="8" rx="1" />
+      <rect x="10" y="4" width="4" height="16" rx="1" />
+      <rect x="16" y="8" width="4" height="12" rx="1" />
+    </>
+  ),
   lock: (
     <>
       <rect x="5" y="11" width="14" height="10" rx="2" />

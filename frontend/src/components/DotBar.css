@@ -1,0 +1,29 @@
+/* A bar of 20 dots (docs/regles-design.md): filled in black, empty in the track gray,
+   2 px apart; the threshold is a gray line of 1.5 × 12 px. */
+.dot-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dot-bar .dot {
+  flex: 1 1 0;
+  max-width: 7px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-line);
+}
+
+.dot-bar .dot.on {
+  background: var(--color-text);
+}
+
+.dot-bar-threshold {
+  flex: none;
+  width: 1.5px;
+  height: 12px;
+  margin: 0 3px;
+  border-radius: 1px;
+  background: var(--color-text-secondary);
+}
