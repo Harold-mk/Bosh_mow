@@ -1,0 +1,55 @@
+/* Calibrage de ta confiance: one line per confidence, its gauge of 3 dots, a bar and
+   its percent, then what they say. */
+.calibration {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.calibration-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.calibration p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.calibration-line {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 44px;
+  column-gap: 12px;
+  align-items: center;
+  height: 32px;
+}
+
+.calibration-line > .mono {
+  font-size: 12.5px;
+  text-align: right;
+}
+
+.calibration-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.calibration-gauge {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.calibration-gauge > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-border);
+}
+
+.calibration-gauge > .on {
+  background: var(--color-text);
+}

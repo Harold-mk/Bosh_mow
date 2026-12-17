@@ -1,34 +1,59 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import {
+  getStatistics,
+  getStudyDays,
   getToday,
   listEvaluations,
   messageOf,
+  type Statistics,
+  type StudyDay,
   type Today,
   type UpcomingEvaluation,
 } from '../../api.ts'
+import { DotBar } from '../../components/DotBar.tsx'
 import { Icon } from '../../components/Icon.tsx'
 import { KeyFigure } from '../../components/KeyFigure.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { evaluationTitle, nextEvaluation, purpose } from '../../evaluations.ts'
-import { dayAndMonth, dayLabel, dayToCome, duration } from '../../format.ts'
+import {
+  addDays,
+  dayAndMonth,
+  dayLabel,
+  dayToCome,
+  duration,
+  isoDay,
+  localDate,
+  weekdayDate,
+} from '../../format.ts'
 import './HomeScreen.css'
+import { Regularity } from './Regularity.tsx'
 
-/** Accueil: the day, the button that starts the session, and the next evaluation.
- *  Only what exists is shown: the programme of the evening and charts come later. */
+const RECENT = 14 // days of study time
+const TALLEST = 150 // minutes: a bar of 120 px; the 15 minutes of the minimum are 12 px
+const INITIAL = new Intl.DateTimeFormat('fr-FR', { weekday: 'narrow' })
+
+/** Accueil: the day, the button that starts the session, the next evaluation, then
+ *  the regularity, the study time of the last 14 days and the mastery by subject. The
+ *  programme of the evening comes with the planning. */
 export function HomeScreen() {
   const [day, setDay] = useState<Today>()
   const [next, setNext] = useState<UpcomingEvaluation>()
+  const [days, setDays] = useState<StudyDay[]>()
+  const [stats, setStats] = useState<Statistics>()
   const [error, setError] = useState<string>()
 
   useEffect(() => {
     getToday().then(setDay, (reason: unknown) => setError(messageOf(reason)))
-    // Only a card: if the evaluations cannot be read, Accueil shows none.
+    // Only cards: what cannot be read, Accueil does not show.
     listEvaluations().then((evaluations) => setNext(nextEvaluation(evaluations)), () => {})
+    getStudyDays().then(setDays, () => {})
+    getStatistics('four_weeks').then(setStats, () => {})
   }, [])
 
   const now = new Date()
+  const today = isoDay(now)
   return (
     <>
       <PageHeader
@@ -58,7 +83,95 @@ export function HomeScreen() {
         </div>
       )}
       {next && <NextEvaluation evaluation={next} />}
+      {days && <Regularity days={days} today={today} />}
+      {(days || stats) && (
+        <div className="home-charts">
+          {days && <RecentTime days={days} today={today} />}
+          {stats && <MasteryBySubject subjects={stats.subjects} />}
+        </div>
+      )}
     </>
+  )
+}
+
+/** Temps d'étude: a bar of minutes per day over the last 14 days, the minimum of 15
+ *  minutes marked; today's bar is gray while the day is not over. */
+function RecentTime({ days, today }: { days: StudyDay[]; today: string }) {
+  const byDay = new Map(days.map((day) => [day.day, day]))
+  const bars = Array.from({ length: RECENT }, (_, k) => {
+    const iso = addDays(today, k - RECENT + 1)
+    const day = byDay.get(iso)
+    return { iso, minutes: day ? day.review + day.notions : 0, today: k === RECENT - 1 }
+  })
+  return (
+    <section className="card home-time">
+      <div className="home-section-head">
+        <h2>Temps d'étude</h2>
+        <span className="hint">minutes par jour, 14 derniers jours</span>
+      </div>
+      <div
+        className="home-time-bars"
+        role="img"
+        aria-label="Minutes d'étude par jour sur 14 jours, avec la ligne du minimum de 15 minutes"
+      >
+        <span className="home-time-minimum" />
+        {bars.map((bar) => (
+          <span
+            key={bar.iso}
+            className={bar.minutes === 0 ? 'none' : bar.today ? 'today' : undefined}
+            style={{ height: barHeight(bar.minutes) }}
+            title={`${weekdayDate(bar.iso, true)} · ${bar.minutes ? duration(bar.minutes) : 'pas de session'}`}
+          />
+        ))}
+      </div>
+      <div className="home-time-days" aria-hidden="true">
+        {bars.map((bar) => (
+          <span key={bar.iso} className={bar.today ? 'today' : undefined}>
+            {INITIAL.format(localDate(bar.iso)).toUpperCase()}
+          </span>
+        ))}
+      </div>
+      <span className="hint home-time-key">
+        <span aria-hidden="true" />
+        Minimum de 15 minutes
+      </span>
+    </section>
+  )
+}
+
+function barHeight(minutes: number): number {
+  return minutes > 0 ? Math.max(4, Math.round((Math.min(minutes, TALLEST) / TALLEST) * 120)) : 4
+}
+
+/** Maîtrise par matière (R29): a bar of 20 dots each, the threshold after the 16th. */
+function MasteryBySubject({ subjects }: { subjects: Statistics['subjects'] }) {
+  return (
+    <section className="card home-mastery">
+      <div className="home-section-head">
+        <h2>Maîtrise par matière</h2>
+        <span className="hint home-threshold">
+          <span aria-hidden="true" />
+          Seuil de maîtrise : 80 %
+        </span>
+      </div>
+      {subjects.length === 0 && <p className="hint">Aucune matière pour l'instant.</p>}
+      {subjects.map((subject) => (
+        <div key={subject.id} className="home-mastery-line">
+          <span className="home-mastery-name">
+            <span>{subject.name}</span>
+            {subject.mastery.reached && (
+              <span aria-label="maîtrisée" role="img">
+                <Icon name="check" size={14} />
+              </span>
+            )}
+          </span>
+          <DotBar percent={subject.mastery.percent} threshold />
+          <span className={subject.mastery.percent >= 80 ? 'mono' : 'mono secondary'}>
+            {subject.mastery.percent} %
+          </span>
+        </div>
+      ))}
+    </section>
   )
 }
 

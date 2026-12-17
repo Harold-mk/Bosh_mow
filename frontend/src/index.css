@@ -175,6 +175,11 @@ a:hover {
   gap: 16px;
 }
 
+/* Four of them share the row, as in the mockups of Statistiques and Matière. */
+.key-figures.fill {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
 .key-figure {
   display: flex;
   flex-direction: column;

@@ -6,16 +6,15 @@
   align-self: flex-end;
 }
 
-/* Four tiles that share the row, as in the mockup. */
-.stats-figures {
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-}
-
 .stats-parts {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
   align-items: stretch;
+}
+
+.stats-parts > .calibration {
+  flex: 2 1 300px;
 }
 
 .stats-section-head {
@@ -119,55 +118,6 @@
 
 .stats-table .secondary {
   color: var(--color-text-secondary);
-}
-
-/* Calibrage: one line per confidence, its gauge of 3 dots, a bar and its percent. */
-.stats-calibration {
-  flex: 2 1 300px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.stats-calibration p {
-  margin: 0;
-  line-height: 1.5;
-}
-
-.calibration-line {
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr) 44px;
-  column-gap: 12px;
-  align-items: center;
-  height: 32px;
-}
-
-.calibration-line > .mono {
-  font-size: 12.5px;
-  text-align: right;
-}
-
-.calibration-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 500;
-}
-
-.calibration-gauge {
-  display: inline-flex;
-  gap: 3px;
-}
-
-.calibration-gauge > span {
-  width: 6px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--color-border);
-}
-
-.calibration-gauge > .on {
-  background: var(--color-text);
 }
 
 /* Distractions: three figures in a row. */

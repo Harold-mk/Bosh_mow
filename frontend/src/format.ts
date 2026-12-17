@@ -1,6 +1,6 @@
 /* How numbers and dates are written in the interface, in French. */
 
-import type { Resource } from './api.ts'
+import type { MasteryView, Resource } from './api.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -10,6 +10,22 @@ export function duration(minutes: number): string {
   const rest = minutes % 60
   if (hours === 0) return `${minutes} min`
   return rest ? `${hours} h ${rest}` : `${hours} h`
+}
+
+/** A time as a key figure: ["45", "min"] under an hour, then hours to a tenth: ["17,4", "h"]. */
+export function timeFigure(minutes: number): [string, string] {
+  if (minutes < 60) return [String(minutes), 'min']
+  return [String(Math.round(minutes / 6) / 10).replace('.', ','), 'h']
+}
+
+/** Under a mastery (R29): "3 notions maîtrisées sur 9", and the chapters cut so far
+ *  while some are not: ", 2 chapitres découpés sur 6". */
+export function masteredLine(mastery: MasteryView): string {
+  const mastered = count(mastery.mastered, 'notion maîtrisée', 'notions maîtrisées')
+  const notions = `${mastered} sur ${mastery.notions}`
+  if (mastery.chapters_cut === mastery.chapters) return notions
+  const cut = count(mastery.chapters_cut, 'chapitre découpé', 'chapitres découpés')
+  return `${notions}, ${cut} sur ${mastery.chapters}`
 }
 
 /** A count and its noun: "0 page", "1 page", "400 pages" (singular below 2, in French). */

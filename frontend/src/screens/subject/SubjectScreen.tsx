@@ -4,23 +4,34 @@ import {
   type ChapterSummary,
   getDescriptions,
   getSubject,
+  getSubjectFigures,
   listChapters,
   messageOf,
   type DescriptionCount,
   type Subject,
+  type SubjectFigures,
 } from '../../api.ts'
+import { Calibration } from '../../components/Calibration.tsx'
+import { DotBar } from '../../components/DotBar.tsx'
 import { Icon } from '../../components/Icon.tsx'
 import { KeyFigure } from '../../components/KeyFigure.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
-import { count, daysUntil, fileSummary, longDate } from '../../format.ts'
+import {
+  count,
+  daysUntil,
+  fileSummary,
+  longDate,
+  masteredLine,
+  timeFigure,
+} from '../../format.ts'
 import { PendingSplit } from './PendingSplit.tsx'
 import './SubjectScreen.css'
 
 const PARENTS = [{ label: 'Mes matières', to: '/matieres' }]
 
-/** Matière: the page of one subject. Only what exists in lot 1 is shown: mastery,
- *  reviews, time and evaluations come with their lots. */
+/** Matière: the page of one subject, its key figures measured by the answers (S9),
+ *  its chapters, objectives and documents. */
 export function SubjectScreen() {
   const subjectId = Number(useParams().subjectId)
   const [subject, setSubject] = useState<Subject>()
@@ -47,6 +58,14 @@ export function SubjectScreen() {
     listChapters(subjectId).then(setSummaries, () => {})
   }, [subjectId, split])
 
+  // Its figures once it is cut: until then, nothing has been studied.
+  const [figures, setFigures] = useState<SubjectFigures>()
+  useEffect(() => {
+    if (!split) return
+    // Only figures: if they cannot be read, the page shows the exam alone.
+    getSubjectFigures(subjectId).then(setFigures, () => {})
+  }, [subjectId, split])
+
   if (error) {
     return (
       <>
@@ -62,13 +81,24 @@ export function SubjectScreen() {
   return (
     <>
       <PageHeader parents={PARENTS} title={subject.name} />
-      <div className="key-figures">
+      <div className={figures ? 'key-figures fill' : 'key-figures'}>
+        {figures && (
+          <KeyFigure
+            label="Maîtrise"
+            value={figures.mastery.percent}
+            unit="%"
+            context={masteredLine(figures.mastery)}
+          >
+            <DotBar percent={figures.mastery.percent} threshold />
+          </KeyFigure>
+        )}
         <KeyFigure
           label="Examen final"
           value={Math.max(days, 0)}
           unit={days < 2 ? 'jour' : 'jours'}
           context={days < 0 ? `${examDate}, déjà passé` : examDate}
         />
+        {figures && <FigureTiles figures={figures} />}
       </div>
       <div className="subject-columns">
         <section className="card subject-chapters">
@@ -111,6 +141,7 @@ export function SubjectScreen() {
               ))}
             </ol>
           </section>
+          {figures && <Calibration lines={figures.calibration} />}
           <section className="card subject-section">
             <h2>Documents</h2>
             <ul className="subject-files">
@@ -136,6 +167,28 @@ export function SubjectScreen() {
           </section>
         </div>
       </div>
+    </>
+  )
+}
+
+/** Rétention and Temps passé: the answers right on questions asked again 7 days or
+ *  more after, and the time of the sessions, since the start of the subject. */
+function FigureTiles({ figures }: { figures: SubjectFigures }) {
+  const { retention } = figures
+  const [time, unit] = timeFigure(figures.minutes)
+  return (
+    <>
+      <KeyFigure
+        label="Rétention"
+        value={retention.given ? retention.percent : '—'}
+        unit={retention.given ? '%' : undefined}
+        context={
+          retention.given
+            ? `${retention.right} justes sur ${retention.given}, revues après 7 jours ou plus`
+            : 'Mesurée sur les questions revues après 7 jours ou plus'
+        }
+      />
+      <KeyFigure label="Temps passé" value={time} unit={unit} context="depuis le début" />
     </>
   )
 }
