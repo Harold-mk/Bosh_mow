@@ -8,10 +8,11 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
 [FSRS](https://github.com/open-spaced-repetition/py-fsrs); the AI features use Claude
 (through Claude Code) and a local model with Ollama.
 
-> **Status:** early development. The first four parts are ready: setting up a subject from
+> **Status:** early development. The first five parts are ready: setting up a subject from
 > its files, studying it with questions written by Claude and reviewed with spaced
-> repetition, grading every kind of answer, by the code or by Claude, and practising with
-> exercises solved step by step. Exams come next.
+> repetition, grading every kind of answer, by the code or by Claude, practising with
+> exercises solved step by step, and taking timed exams graded by Claude. Statistics,
+> planning and the reader's assistant come next.
 
 ## What it does today
 
@@ -100,7 +101,37 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
   counts 3 minutes of the daily 15. Until you solve two of a notion in a row, "Revoir
   l'exemple résolu" shows its worked example again.
 
-Coming next: exams, statistics, planning, translation and an assistant in the reader.
+### Exams
+
+- **Planned for you:** a chapter exam 2 days after its last notion is studied, a mid-term
+  halfway to the final, the final exam 7 days before the exam date, and two retests 30 and
+  90 days after it. The dates follow the exam date of the subject. The "Évaluations" page
+  lists those to come and those taken, with their mark; the home page shows the next one.
+- **Written by Claude:** 2 days before its day, Claude writes the exam in the background:
+  questions never seen in a session, on the notions already studied only, with at least
+  half of the points on applying and analysing, and every objective asked at least twice.
+  A chapter exam lasts 20 minutes, with 8 questions and a problem to solve alone; the
+  mid-term 45 minutes, with a short practical case; the final 2 hours, with 20 questions
+  and a practical case worth about 40 % of the time; a retest 15 minutes, with 6
+  questions. An exam not ready on its day is announced for the next one.
+- **Taking it:** full screen and timed, without the course or any correction until the
+  end. You move freely between the questions and give your confidence for each answer.
+  Each answer is saved at once: if you leave or close the app, the clock goes on and you
+  resume where you were; at zero, the copy is handed in as it is.
+- **Graded by Claude:** the code grades the closed questions, and Claude alone grades the
+  written answers and the steps of the problems (no provisional grading: a mark is given
+  once). The result shows the mark against the 80 % threshold, the objectives acquired, in
+  progress or not acquired, the score by chapter and by level, how right you were when
+  sure, hesitant or guessing, a summary by Claude, then the correction of each question,
+  the mistakes made while sure first, with "Voir le cours".
+- **What follows:** the questions missed come back in the daily review the next day. A
+  chapter under 80 % gets a retake 3 days later, with new questions on the notions missed;
+  after the final, a retake 4 days later on the objectives not acquired yet.
+- **Contest:** within 7 days, a question without all its points can be contested once, with
+  your argument. Claude re-examines it point by point; points can only be added, and a
+  retake that is no longer needed is cancelled.
+
+Coming next: statistics, planning, translation and an assistant in the reader.
 
 ## How it works
 
@@ -114,6 +145,9 @@ Coming next: exams, statistics, planning, translation and an assistant in the re
   call that runs too long is tried once more, then its task is reported as failed.
 - A chapter is prepared in short calls: its notions first, then, once you validate them,
   the questions of each notion and then its exercises, one call each.
+- An exam is written in short calls too: one per chapter, with the questions you have
+  already seen so that none comes back, then one for the practical case. The app sets how
+  many questions each chapter gets, then checks the levels and the objectives covered.
 - An open answer is graded in its own thread as soon as it is sent, never behind a
   background task. When Claude cannot answer, the local model grades it through the local
   API of Ollama, with the same prompt and the same checks.
