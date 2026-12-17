@@ -1,5 +1,6 @@
 """Sessions as the interface drives them: the daily queue question by question, the
-study of a new notion (R13), and the state of the day for the home screen.
+study of a new notion (R13), and the state of the day for the home screen; and, out of
+any session, the questions at the end of a notion in free reading (R37).
 
 Questions are sent without their correction, their options in a random order. Each
 answer is graded here, without AI (T5), saved with its confidence (R6), and sets the
@@ -51,6 +52,8 @@ from bosh_mow.study.scheduling import review
 from bosh_mow.study.timetable import by_urgency
 
 _shuffle = random.Random()
+
+END_QUESTIONS = 3  # at the end of a notion in free reading: about a minute (R37)
 
 
 @dataclass(frozen=True)
@@ -128,6 +131,17 @@ class NotionToStudy:
     resource_id: int
     first_page: int
     last_page: int
+
+
+@dataclass(frozen=True)
+class NotionEnd:
+    """The end of a notion already studied, in free reading (R37): some of its
+    questions, to test oneself if one wants."""
+
+    notion_id: int
+    title: str
+    last_page: int  # of its file: the questions come after this page
+    questions: int  # how many it asks: 2 or 3
 
 
 @dataclass(frozen=True)
@@ -361,6 +375,54 @@ def start_notion(
         [_to_ask(connection, q) for q in questions if q.role == "review"],
         [_to_ask(connection, e) for e in _exercise_step(connection, notion_id)],
     )
+
+
+def notion_ends(
+    connection: sqlite3.Connection, resource_id: int, day: date
+) -> list[NotionEnd]:
+    """The ends of the notions studied in a file, in the order of its pages (R37); a
+    notion with fewer than 2 questions left to ask has none."""
+    rows = connection.execute(
+        "SELECT n.id, n.title, n.last_page FROM notion n"
+        " JOIN chapter c ON c.id = n.chapter_id"
+        " WHERE n.resource_id = ? AND n.studied_at IS NOT NULL"
+        " ORDER BY n.last_page, c.number, n.number",
+        (resource_id,),
+    ).fetchall()
+    ends = [
+        NotionEnd(
+            notion_id, title, last_page, len(_end_ids(connection, notion_id, day))
+        )
+        for notion_id, title, last_page in rows
+    ]
+    return [end for end in ends if end.questions >= 2]
+
+
+def end_questions(
+    connection: sqlite3.Connection, notion_id: int, day: date
+) -> list[QuestionToAsk]:
+    """The questions at the end of a notion (R37). Their answers are graded at once,
+    without AI (T5), and set their next date like a review; an open answer is left to
+    the daily queue, since Claude grades it."""
+    if find_notion(connection, notion_id) is None:
+        raise LookupError(f"Notion {notion_id} does not exist.")
+    asked = [get_question(connection, k) for k in _end_ids(connection, notion_id, day)]
+    return [_to_ask(connection, question) for question in asked if question]
+
+
+def _end_ids(connection: sqlite3.Connection, notion_id: int, day: date) -> list[int]:
+    """The closed review questions of a notion not answered on that day, the closest
+    to being forgotten first, one never answered before them: 3 at most."""
+    rows = connection.execute(
+        "SELECT q.id FROM question q LEFT JOIN card c ON c.question_id = q.id"
+        " WHERE q.notion_id = ? AND q.role = 'review' AND q.exercise IS NULL"
+        " AND q.format IN ('mcq', 'value', 'short') AND q.reported_at IS NULL"
+        " AND NOT EXISTS (SELECT 1 FROM answer a WHERE a.question_id = q.id"
+        " AND date(a.answered_at, 'localtime') = ?)"
+        " ORDER BY c.due IS NOT NULL, c.due, q.position LIMIT ?",
+        (notion_id, day.isoformat(), END_QUESTIONS),
+    ).fetchall()
+    return [question_id for (question_id,) in rows]
 
 
 _SELECT_NOTION = (

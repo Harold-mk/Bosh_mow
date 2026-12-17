@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { getResourcePages, messageOf, type PageText } from '../../api.ts'
 import { Notice } from '../../components/Notice.tsx'
 import { type PagesProps, usePageScroll } from './pageScroll.ts'
@@ -14,6 +14,7 @@ export function TextPages({
   target,
   onPage,
   onText,
+  after,
 }: PagesProps & { resourceId: number }) {
   const box = useRef<HTMLDivElement>(null)
   const [pages, setPages] = useState<PageText[]>()
@@ -32,9 +33,12 @@ export function TextPages({
         <Suspense fallback={<p className="hint">Chargement du document…</p>}>
           <article className="text-sheet" style={{ fontSize: (15 * zoom) / 100 }}>
             {pages.map((page) => (
-              <section key={page.number} data-page={page.number} className="text-section">
-                <Markdown text={page.text} className="page-text" />
-              </section>
+              <Fragment key={page.number}>
+                <section data-page={page.number} className="text-section">
+                  <Markdown text={page.text} className="page-text" />
+                </section>
+                {after?.(page.number)}
+              </Fragment>
             ))}
           </article>
           <Shown

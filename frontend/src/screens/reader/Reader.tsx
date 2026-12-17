@@ -3,6 +3,7 @@ import {
   addHighlight,
   countReading,
   getHighlights,
+  getNotionEnds,
   getOutline,
   getResource,
   getSubject,
@@ -10,6 +11,7 @@ import {
   type Highlight,
   messageOf,
   type NewHighlight,
+  type NotionEnd,
   removeHighlight,
   type ResourceView,
   savePosition,
@@ -19,6 +21,7 @@ import {
 import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { fileSummary } from '../../format.ts'
+import { NotionEndCard } from './NotionEndCard.tsx'
 import type { Target } from './pageScroll.ts'
 import { clearHighlights, drawHighlights, overlapping, selectedPassages } from './passages.ts'
 import './Reader.css'
@@ -47,8 +50,9 @@ type Props = {
 type Selected = { x: number; y: number; passages: NewHighlight[]; highlighted: Highlight[] }
 
 /** Lecteur: a file as it is (R4), its outline and its pages, under a bar that always
- *  says where the reading is. A passage selected can be highlighted (R37). The
- *  assistant and the questions at the end of a notion come later in lot 6. */
+ *  says where the reading is. A passage selected can be highlighted (R37); in free
+ *  reading, each notion studied ends with a few questions (R37). The assistant comes
+ *  later in lot 6. */
 export function Reader({ resourceId, opening = {}, back, free = false }: Props) {
   const [shown, setShown] = useState(resourceId) // another file of the subject can be read
   const [file, setFile] = useState<ResourceView>()
@@ -59,6 +63,7 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
   const [zoom, setZoom] = useState(100)
   const [menu, setMenu] = useState<'outline' | 'files'>()
   const [highlights, setHighlights] = useState<Highlight[]>([])
+  const [ends, setEnds] = useState<NotionEnd[]>([]) // free reading: the ends of notions
   const [drawn, setDrawn] = useState(0) // grows each time the text of a page is shown
   const [selected, setSelected] = useState<Selected>()
   const [error, setError] = useState<string>()
@@ -69,10 +74,16 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
     let stopped = false
     getResource(shown)
       .then((found) =>
-        Promise.all([found, getSubject(found.subject_id), getOutline(found.id), getHighlights(found.id)]),
+        Promise.all([
+          found,
+          getSubject(found.subject_id),
+          getOutline(found.id),
+          getHighlights(found.id),
+          free ? getNotionEnds(found.id).catch(() => []) : [], // optional: never in the way
+        ]),
       )
       .then(
-        ([found, owner, headings, saved]) => {
+        ([found, owner, headings, saved, notionEnds]) => {
           if (stopped) return
           const start = openingPage(asked.current ?? {}, found.last_page, free)
           asked.current = undefined
@@ -80,6 +91,7 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
           setSubject(owner)
           setOutline(headings)
           setHighlights(saved)
+          setEnds(notionEnds)
           setCurrent(start)
           setTarget({ page: start, at: Date.now() })
         },
@@ -206,6 +218,7 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
     if (other === shown) return
     setFile(undefined)
     setHighlights([])
+    setEnds([])
     setSelected(undefined)
     setShown(other)
   }
@@ -222,6 +235,12 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
     subject && chapter !== undefined && chapter >= 0
       ? `Chapitre ${chapter + 1} · ${subject.chapters[chapter].title}`
       : (heading?.title ?? '')
+  const after = (page: number) => {
+    const here = ends.filter((end) => end.last_page === page)
+    return here.length > 0
+      ? here.map((end) => <NotionEndCard key={end.notion_id} end={end} />)
+      : null
+  }
   const previous = pdf ? 'Page précédente' : 'Section précédente'
   const next = pdf ? 'Page suivante' : 'Section suivante'
 
@@ -337,6 +356,7 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
                 target={target}
                 onPage={setCurrent}
                 onText={onText}
+                after={after}
               />
             </Suspense>
           ) : (
@@ -347,6 +367,7 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
               target={target}
               onPage={setCurrent}
               onText={onText}
+              after={after}
             />
           ))}
         {selected && (

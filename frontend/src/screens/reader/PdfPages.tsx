@@ -6,7 +6,7 @@ import {
   TextLayer,
 } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, Fragment, useEffect, useRef, useState } from 'react'
 import { messageOf } from '../../api.ts'
 import { Notice } from '../../components/Notice.tsx'
 import { type PagesProps, usePageScroll } from './pageScroll.ts'
@@ -26,6 +26,7 @@ export default function PdfPages({
   target,
   onPage,
   onText,
+  after,
 }: PagesProps & { url: string }) {
   const box = useRef<HTMLDivElement>(null)
   const [pdf, setPdf] = useState<PDFDocumentProxy>()
@@ -96,18 +97,27 @@ export default function PdfPages({
       {!pdf && !error && <p className="hint">Chargement du document…</p>}
       {pdf &&
         width > 0 &&
-        sizes.map((size, k) => (
-          <PdfPage
-            key={k}
-            pdf={pdf}
-            number={k + 1}
-            width={size.width * scale}
-            height={size.height * scale}
-            scale={scale}
-            near={near.has(k + 1)}
-            onText={onText}
-          />
-        ))}
+        sizes.map((size, k) => {
+          const extra = after?.(k + 1)
+          return (
+            <Fragment key={k}>
+              <PdfPage
+                pdf={pdf}
+                number={k + 1}
+                width={size.width * scale}
+                height={size.height * scale}
+                scale={scale}
+                near={near.has(k + 1)}
+                onText={onText}
+              />
+              {extra && (
+                <div className="page-after" style={{ width: size.width * scale }}>
+                  {extra}
+                </div>
+              )}
+            </Fragment>
+          )
+        })}
     </div>
   )
 }

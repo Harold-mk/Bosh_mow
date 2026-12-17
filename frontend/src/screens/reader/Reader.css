@@ -426,3 +426,39 @@
 .passage-menu button:hover {
   background: var(--color-primary-hover);
 }
+
+/* The end of a notion in free reading (R37): a card between two pages; inside the
+   sheet of a Markdown file, ringed to stand apart from the text. */
+.page-after {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.reader-pages .notion-end,
+.reader-pages .notion-end-test {
+  flex: none;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.notion-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.notion-end-text {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.text-sheet .notion-end,
+.text-sheet .notion-end-test {
+  margin: 24px 0;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}

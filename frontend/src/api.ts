@@ -184,9 +184,10 @@ export function nextQuestion(sessionId: number): Promise<QuestionToAsk | null> {
 }
 
 /** Answer a question: an MCQ with `chosen_option`, a value or a short answer with
- *  `answer_text`; neither is "Je ne sais pas", without confidence. */
+ *  `answer_text`; neither is "Je ne sais pas", without confidence. Without a session
+ *  (null), at the end of a notion in free reading, it counts as a review (R37). */
 export function giveAnswer(
-  sessionId: number,
+  sessionId: number | null,
   answer: {
     question_id: number
     chosen_option: number | null
@@ -195,7 +196,7 @@ export function giveAnswer(
     seconds: number
   },
 ): Promise<Correction> {
-  return request('POST', `/sessions/${sessionId}/answers`, answer)
+  return request('POST', sessionId === null ? '/answers' : `/sessions/${sessionId}/answers`, answer)
 }
 
 /** Send an open answer to Claude at once (T6): the grading runs while the confidence
@@ -402,6 +403,24 @@ export function startReading(resourceId: number): Promise<{ id: number }> {
 
 export function countReading(readingId: number, seconds: number): Promise<void> {
   return request('PUT', `/readings/${readingId}`, { seconds })
+}
+
+/** The end of a notion already studied, in free reading: some of its questions, to
+ *  test oneself if one wants (R37). */
+export type NotionEnd = {
+  notion_id: number
+  title: string
+  last_page: number // of its file: the questions come after this page
+  questions: number // 2 or 3
+}
+
+export function getNotionEnds(resourceId: number): Promise<NotionEnd[]> {
+  return request('GET', `/resources/${resourceId}/notion-ends`)
+}
+
+/** The closed questions at the end of a notion, graded at once without AI (T5). */
+export function getEndQuestions(notionId: number): Promise<QuestionToAsk[]> {
+  return request('GET', `/notions/${notionId}/end-questions`)
 }
 
 export function getOutline(resourceId: number): Promise<Heading[]> {

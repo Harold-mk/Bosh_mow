@@ -35,7 +35,7 @@ export type Answered = Given & { correction?: Correction; grading?: GradingState
  *  sent to Claude, given its confidence (T6), its grading perhaps still on its way. A
  *  written exercise asks no confidence: its grading is read as it stands (T3). */
 export async function validated(
-  sessionId: number,
+  sessionId: number | null, // null: out of any session, closed questions only (R37)
   asked: Asked,
   given: Given,
 ): Promise<Answered> {
@@ -61,7 +61,7 @@ type Props = {
   answered?: Answered // once validated
   reveal?: boolean // false for a pretest: noted, its correction waits for the reading
   note?: string // under the statement: the format and how it is corrected
-  sessionId: number // where an open answer is sent
+  sessionId: number | null // where an open answer is sent; null: closed questions only
   busy: boolean
   nextLabel: string
   onAnswer: (given: Given) => void
@@ -212,6 +212,7 @@ export function QuestionCard({
   /** Send an open answer to Claude at once; its grading, or nothing if it failed. */
   async function send(): Promise<number | undefined> {
     if (sent) return sent.id
+    if (sessionId === null) return undefined // an open answer is asked in a session only
     setSending(true)
     setProblem(undefined)
     try {

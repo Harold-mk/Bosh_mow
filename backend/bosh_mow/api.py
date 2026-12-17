@@ -98,15 +98,18 @@ from bosh_mow.study.repository import (
 )
 from bosh_mow.study.sessions import (
     Correction,
+    NotionEnd,
     NotionSession,
     NotionToStudy,
     QuestionToAsk,
     Today,
     answer,
+    end_questions,
     find_notion,
     finish,
     next_notion,
     next_question,
+    notion_ends,
     start_notion,
     start_queue,
     today,
@@ -666,6 +669,38 @@ def give_answer(session_id: int, given: AnswerGiven, db: Database) -> Correction
         datetime.now(UTC),
         given.answer_text,
     )
+
+
+@router.post("/answers")
+def give_free_answer(given: AnswerGiven, db: Database) -> Correction:
+    """An answer out of any session, at the end of a notion in free reading (R37):
+    graded at once without AI (T5), it sets the next date of its question."""
+    return answer(
+        db,
+        None,
+        given.question_id,
+        given.chosen_option,
+        given.confidence,
+        given.seconds,
+        datetime.now(UTC),
+        given.answer_text,
+    )
+
+
+@router.get("/resources/{resource_id}/notion-ends")
+def ends_of_notions(resource_id: int, db: Database) -> list[NotionEnd]:
+    """The notions studied in a file, each with the questions at its end (R37)."""
+    _resource(db, resource_id)
+    return notion_ends(db, resource_id, date.today())
+
+
+@router.get("/notions/{notion_id}/end-questions")
+def questions_at_the_end(notion_id: int, db: Database) -> list[QuestionToAsk]:
+    """2 or 3 closed questions of a notion studied, to test oneself (R37)."""
+    try:
+        return end_questions(db, notion_id, date.today())
+    except LookupError as missing:
+        raise HTTPException(404, "Cette notion n'existe pas.") from missing
 
 
 @router.post("/sessions/{session_id}/gradings", status_code=202)
