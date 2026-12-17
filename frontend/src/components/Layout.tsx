@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Outlet, useLocation, useOutletContext } from 'react-router'
 import { getToday, saveSettings, type Settings } from '../api.ts'
 import { Sidebar } from './Sidebar.tsx'
 
 type Props = { settings: Settings; onSettingsChange: (settings: Settings) => void }
+
+/** The settings, for the screens that show or change them, such as Planning. */
+export function useSettings(): Props {
+  return useOutletContext<Props>()
+}
 
 /** The frame of every screen but Bienvenue: the sidebar, then the page. */
 export function Layout({ settings, onSettingsChange }: Props) {
@@ -27,7 +32,7 @@ export function Layout({ settings, onSettingsChange }: Props) {
     <div className="app">
       <Sidebar collapsed={settings.sidebar_collapsed} onToggle={toggleSidebar} minutes={minutes} />
       <main className="page">
-        <Outlet />
+        <Outlet context={{ settings, onSettingsChange } satisfies Props} />
       </main>
     </div>
   )

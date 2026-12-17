@@ -8,6 +8,8 @@ export type Settings = {
   plan_if: string
   plan_then: string
   sidebar_collapsed: boolean
+  weekday_start: number // the hour each evening starts, in minutes after midnight (R36)
+  weekend_start: number
 }
 
 export type Role = 'core' | 'secondary'
@@ -776,6 +778,31 @@ export type SessionReport = {
   today_minutes: number // toward the minimum of the day
   minimum_done: boolean // the day is successful (R26)
   successful_days: number
+}
+
+/** A slot of an evening (R36): its hour, its kind, what it holds, done or missed. */
+export type PlannedSlot = {
+  start: number // minutes after midnight
+  minutes: number
+  kind: 'evaluation' | 'queue' | 'notion' | 'pause'
+  state: 'planned' | 'done' | 'missed'
+  subject: string | null
+  chapter_number: number | null
+  chapter_title: string | null
+  notion_id: number | null // null: its chapter is not cut into notions yet
+  notion_number: number | null
+  notion_title: string | null
+  evaluation_id: number | null // null until its composition is asked
+  evaluation_kind: EvaluationKind | null
+  attempt: number | null
+}
+
+/** An evening: gone, read from the history; to come, computed again on each request. */
+export type Evening = { day: string; slots: PlannedSlot[] }
+
+/** The evenings from the first day to the last, YYYY-MM-DD: this week by default. */
+export function getPlanning(first?: string, last?: string): Promise<Evening[]> {
+  return request('GET', first && last ? `/planning?first=${first}&last=${last}` : '/planning')
 }
 
 export function getStatistics(period: Period): Promise<Statistics> {

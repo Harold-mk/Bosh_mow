@@ -9,6 +9,7 @@ import { ExamScreen } from './screens/exam/ExamScreen.tsx'
 import { HomeScreen } from './screens/home/HomeScreen.tsx'
 import { NewSubjectScreen } from './screens/new-subject/NewSubjectScreen.tsx'
 import { NotionScreen } from './screens/notion/NotionScreen.tsx'
+import { PlanningScreen } from './screens/planning/PlanningScreen.tsx'
 import { ReaderScreen } from './screens/reader/ReaderScreen.tsx'
 import { ResultScreen } from './screens/result/ResultScreen.tsx'
 import { SessionScreen } from './screens/session/SessionScreen.tsx'
@@ -75,6 +76,7 @@ export function App() {
           <Route path="/matieres/:subjectId/chapitres/:number" element={<ChapterScreen />} />
           <Route path="/lecteur/:resourceId" element={<ReaderScreen />} />
           <Route path="/evaluations" element={<EvaluationsScreen />} />
+          <Route path="/planning" element={<PlanningScreen />} />
           <Route path="/statistiques" element={<StatsScreen />} />
         </Route>
         <Route path="*" element={<Navigate to="/accueil" replace />} />

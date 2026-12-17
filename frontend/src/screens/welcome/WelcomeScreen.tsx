@@ -50,6 +50,8 @@ export function WelcomeScreen({ onDone }: Props) {
         plan_if: planIf.trim(),
         plan_then: planThen.trim(),
         sidebar_collapsed: false,
+        weekday_start: 19 * 60,
+        weekend_start: 10 * 60,
       })
       onDone(saved)
       navigate('/matieres/nouvelle', { replace: true })

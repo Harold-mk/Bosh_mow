@@ -1,0 +1,366 @@
+/* Planning (docs/maquettes/Planning): the week and its legend, the hour grid, then on
+   the side the detail of a slot, the plan and how it is computed. */
+
+.planning-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.planning-week {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.planning-week-name {
+  display: flex;
+  flex-direction: column;
+  margin: 0 8px 0 6px;
+}
+
+.planning-range {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.planning-week .button.ghost {
+  height: 32px;
+  padding: 0 12px;
+}
+
+.planning-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.planning-total {
+  color: var(--color-text);
+}
+
+.planning-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.planning-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.planning-swatch.queue {
+  background: var(--color-line);
+}
+
+.planning-swatch.notion {
+  background: var(--color-card);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.planning-swatch.evaluation {
+  background: var(--color-text);
+}
+
+.planning-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+/* The grid: a column of hours, then a column a day. */
+.week-grid {
+  flex: 999 1 640px;
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.week-grid-table {
+  display: grid;
+  grid-template-columns: 44px repeat(7, minmax(86px, 1fr));
+  column-gap: 6px;
+  min-width: 680px;
+}
+
+.week-grid-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+
+.week-grid-date {
+  width: 30px;
+  height: 30px;
+  border-radius: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 500 13px var(--font-mono);
+}
+
+.week-grid-date.today {
+  background: var(--color-text);
+  color: var(--color-card);
+}
+
+.week-grid-total {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.week-grid-hours {
+  position: relative;
+}
+
+.week-grid-hours span {
+  position: absolute;
+  right: 6px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.week-grid-day {
+  position: relative;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  overflow: hidden;
+}
+
+.week-grid-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--color-background);
+}
+
+.week-grid-pause {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  border-radius: 3px;
+  background: var(--color-border);
+}
+
+/* A slot: the daily queue in gray, a notion in white, an evaluation in black; missed,
+   only its outline. */
+.week-grid-block {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  font-family: var(--font-text);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.week-grid-block.queue {
+  background: var(--color-line);
+}
+
+.week-grid-block.notion {
+  background: var(--color-card);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.week-grid-block.evaluation {
+  background: var(--color-text);
+  color: var(--color-card);
+}
+
+.week-grid-block.missed {
+  background: transparent;
+  color: var(--color-disabled-text);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.week-grid-block.selected {
+  box-shadow:
+    inset 0 0 0 2px var(--color-text),
+    inset 0 0 0 3px var(--color-card);
+}
+
+.week-grid-block-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.week-grid-block-title .mono {
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+
+.week-grid-block-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.week-grid-block-title svg {
+  flex: none;
+  margin-left: auto;
+}
+
+.week-grid-block-line {
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+}
+
+.week-grid-block.evaluation .week-grid-block-line {
+  color: #c9cbcf;
+}
+
+.week-grid-block.missed .week-grid-block-line {
+  color: inherit;
+}
+
+/* On the side. */
+.planning-side {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.planning-detail,
+.planning-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.planning-detail {
+  gap: 10px;
+}
+
+.planning-detail h2 {
+  line-height: 1.35;
+}
+
+.planning-side .secondary {
+  color: var(--color-text-secondary);
+}
+
+.planning-side .mono {
+  white-space: nowrap;
+}
+
+.planning-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.planning-detail-head .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+.planning-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.planning-start {
+  align-self: flex-start;
+}
+
+/* Réglages du planning. */
+.planning-settings {
+  gap: 18px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.planning-settings:focus {
+  outline: none;
+}
+
+.planning-settings-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.planning-settings-head h2 {
+  font-size: 20px;
+}
+
+.planning-settings-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.planning-settings-part h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.planning-evening {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.planning-time {
+  width: 110px;
+}
+
+.planning-plan {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.planning-exams {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 4px;
+  font-size: 13px;
+}
+
+.planning-exams li {
+  display: contents;
+}
+
+.planning-exams a {
+  text-decoration: none;
+}
