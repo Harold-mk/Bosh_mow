@@ -1,10 +1,19 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { type DueView, getSessionReport, messageOf, type SessionReport } from '../../api.ts'
+import { Link } from 'react-router'
+import {
+  type DueView,
+  type Evening,
+  getPlanning,
+  getSessionReport,
+  messageOf,
+  type SessionReport,
+} from '../../api.ts'
 import { Calibration } from '../../components/Calibration.tsx'
 import { DotBar } from '../../components/DotBar.tsx'
 import { KeyFigure } from '../../components/KeyFigure.tsx'
 import { Notice } from '../../components/Notice.tsx'
-import { count, daysUntil, timeFigure, weekdayDate } from '../../format.ts'
+import { addDays, count, daysUntil, isoDay, timeFigure, weekdayDate } from '../../format.ts'
+import { clock, eveningSentence } from '../../planning.ts'
 import { MINIMUM_MINUTES } from '../../study.ts'
 import './Bilan.css'
 import { type Result, Review } from './Review.tsx'
@@ -23,12 +32,19 @@ type Props = {
 
 /** The report of a sitting, after the Bilan mockup: its time and answers, the minimum
  *  of the day (R26), the questions to review, the mistakes made while sure first (R10),
- *  the test of each notion studied, the calibration (R6) and when its questions come
- *  back. Its thoughts were already sorted (R17). */
+ *  the test of each notion studied, the calibration (R6), when its questions come back
+ *  and the next session (R36). Its thoughts were already sorted (R17). */
 export function Bilan({ sitting, label, title, intro, actions }: Props) {
   const [report, setReport] = useState<SessionReport>()
   const [error, setError] = useState<string>()
+  const [tomorrow, setTomorrow] = useState<Evening>()
   const ids = sitting.sessions.join(',')
+
+  useEffect(() => {
+    const day = addDays(isoDay(new Date()), 1)
+    // Only a card: if the planning cannot be read, the report goes without it.
+    getPlanning(day, day).then(([evening]) => setTomorrow(evening), () => {})
+  }, [])
 
   useEffect(() => {
     getSessionReport(sitting.sessions).then(setReport, (reason: unknown) =>
@@ -64,6 +80,7 @@ export function Bilan({ sitting, label, title, intro, actions }: Props) {
         <div className="bilan-row">
           <Calibration lines={report.calibration} counted />
           <NextReviews dues={report.next_reviews} />
+          {tomorrow && <NextSession evening={tomorrow} />}
         </div>
       )}
     </main>
@@ -157,6 +174,23 @@ function NextReviews({ dues }: { dues: DueView[] }) {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+/** Prochaine séance: tomorrow's evening, as the planning has it. */
+function NextSession({ evening }: { evening: Evening }) {
+  return (
+    <section className="card bilan-session">
+      <h2>Prochaine séance</h2>
+      <span className="bilan-session-when">
+        <span className="mono">{clock(evening.slots[0].start)}</span>
+        <span>demain</span>
+      </span>
+      <p>{eveningSentence(evening.slots)}</p>
+      <Link to="/planning" className="button ghost bilan-session-link">
+        Voir l'emploi du temps
+      </Link>
     </section>
   )
 }

@@ -8,6 +8,7 @@ import {
   type UpcomingEvaluation,
 } from '../../api.ts'
 import { Icon } from '../../components/Icon.tsx'
+import { useSettings } from '../../components/Layout.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { Segmented } from '../../components/Segmented.tsx'
@@ -19,6 +20,7 @@ import {
   nextEvaluation,
 } from '../../evaluations.ts'
 import { count, daysUntil, dayToCome, duration, weekdayDate } from '../../format.ts'
+import { eveningStart, hour } from '../../planning.ts'
 import './EvaluationsScreen.css'
 
 type Tab = 'upcoming' | 'past'
@@ -69,12 +71,16 @@ export function EvaluationsScreen() {
 
 /** The next evaluation, and the button that starts it once it can be taken. */
 function NextCard({ evaluation }: { evaluation: UpcomingEvaluation }) {
+  const { settings } = useSettings()
   const open = isOpen(evaluation)
   const action = evaluation.started ? "Reprendre l'évaluation" : "Commencer l'évaluation"
   return (
     <section className="card next-evaluation">
       <div className="next-evaluation-text">
-        <span className="label">Prochaine évaluation · {dayToCome(evaluation.day)}</span>
+        <span className="label">
+          Prochaine évaluation · {dayToCome(evaluation.day)} à{' '}
+          {hour(eveningStart(settings, evaluation.day))}
+        </span>
         <span className="next-evaluation-title">{evaluationTitle(evaluation)}</span>
         <span className="chips">
           <span className="chip">{kindLabel(evaluation)}</span>
@@ -109,6 +115,7 @@ function nextHint(evaluation: UpcomingEvaluation, open: boolean): string {
 
 /** The evaluations to come, by their day; never late (R27). */
 function UpcomingList({ evaluations }: { evaluations: UpcomingEvaluation[] }) {
+  const { settings } = useSettings()
   if (evaluations.length === 0) {
     return (
       <p className="card evaluations-empty">
@@ -123,6 +130,7 @@ function UpcomingList({ evaluations }: { evaluations: UpcomingEvaluation[] }) {
         <Row
           key={evaluation.id ?? keyOf(evaluation)}
           day={evaluation.day}
+          at={eveningStart(settings, evaluation.day)}
           minutes={evaluation.minutes}
           title={evaluationTitle(evaluation)}
           kind={kindLabel(evaluation)}
@@ -203,6 +211,7 @@ function pastStatus(evaluation: PastEvaluation): string {
 
 type RowProps = {
   day: string
+  at?: number // to come: the hour of its evening, which it opens (R36)
   minutes: number
   title: string
   kind: string
@@ -215,13 +224,17 @@ type RowProps = {
 }
 
 /** One evaluation: its day and length, what it is, its mark and where it stands. */
-function Row({ day, minutes, title, kind, meta, status, score, passed, current, to }: RowProps) {
+function Row(props: RowProps) {
+  const { day, at, minutes, title, kind, meta, status, score, passed, current, to } = props
   const state = passed ? ' passed' : current ? ' current' : ''
   const content = (
     <>
       <span className="evaluation-when">
         <span className="mono">{weekdayDate(day, true)}</span>
-        <span className="hint">{duration(minutes)}</span>
+        <span className="hint">
+          {at === undefined ? '' : `${hour(at)} · `}
+          {duration(minutes)}
+        </span>
       </span>
       <span className="evaluation-what">
         <span className="evaluation-heading">

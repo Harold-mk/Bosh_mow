@@ -302,3 +302,73 @@
 .home-mastery-line > .secondary {
   color: var(--color-text-secondary);
 }
+
+/* Au programme ce soir, beside the next evaluation (Accueil mockup). */
+.home-evening {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.home-evening > .home-evaluation {
+  flex: 2 1 280px;
+  max-width: none;
+}
+
+.home-programme {
+  flex: 3 1 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-programme-total {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.home-programme ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-programme li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
+}
+
+.home-programme li + li {
+  border-top: 1px solid var(--color-line);
+}
+
+.home-programme li > .mono {
+  font-size: 12px;
+}
+
+.home-programme-what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.home-programme-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.home-programme li.done .home-programme-title {
+  color: var(--color-text-secondary);
+}
+
+.home-programme-link {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 0 12px;
+}

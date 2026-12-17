@@ -319,6 +319,11 @@ export function updateDraft(subjectId: number, name: string, examDate: string): 
   return request('PUT', `/subjects/${subjectId}`, { name, exam_date: examDate })
 }
 
+/** Move the exam date of a subject: its final exam and its mid-term follow (R20). */
+export function changeExamDate(subjectId: number, examDate: string): Promise<Subject> {
+  return request('PUT', `/subjects/${subjectId}/exam-date`, { exam_date: examDate })
+}
+
 export function addFile(subjectId: number, file: File): Promise<Resource> {
   const form = new FormData()
   form.append('file', file)

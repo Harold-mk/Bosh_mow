@@ -129,3 +129,34 @@
 .bilan-next li > .mono {
   font-size: 12px;
 }
+
+/* Prochaine séance: its hour first, then what it holds. */
+.bilan-session {
+  flex: 2 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  line-height: 1.5;
+}
+
+.bilan-session-when {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bilan-session-when .mono {
+  font-size: 40px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.bilan-session-when span + span {
+  font-size: 16px;
+  color: var(--color-text-secondary);
+}
+
+.bilan-session-link {
+  align-self: flex-start;
+  padding: 0 12px;
+}

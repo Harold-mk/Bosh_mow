@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
   type ChapterSummary,
+  changeExamDate,
   getDescriptions,
   getSubject,
   getSubjectFigures,
@@ -76,8 +77,6 @@ export function SubjectScreen() {
   }
   if (!subject) return null
 
-  const days = daysUntil(subject.exam_date)
-  const examDate = `Le ${longDate(subject.exam_date)}`
   return (
     <>
       <PageHeader parents={PARENTS} title={subject.name} />
@@ -92,12 +91,7 @@ export function SubjectScreen() {
             <DotBar percent={figures.mastery.percent} threshold />
           </KeyFigure>
         )}
-        <KeyFigure
-          label="Examen final"
-          value={Math.max(days, 0)}
-          unit={days < 2 ? 'jour' : 'jours'}
-          context={days < 0 ? `${examDate}, déjà passé` : examDate}
-        />
+        <ExamTile subject={subject} onChanged={setSubject} />
         {figures && <FigureTiles figures={figures} />}
       </div>
       <div className="subject-columns">
@@ -168,6 +162,83 @@ export function SubjectScreen() {
         </div>
       </div>
     </>
+  )
+}
+
+type ExamProps = { subject: Subject; onChanged: (subject: Subject) => void }
+
+/** Examen final: the days left to the exam date, which can be moved; the final exam
+ *  and the mid-term follow it as long as they are not started (R20). */
+function ExamTile({ subject, onChanged }: ExamProps) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(subject.exam_date)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const days = daysUntil(subject.exam_date)
+  const examDate = `Le ${longDate(subject.exam_date)}`
+
+  async function save() {
+    setSaving(true)
+    setError(undefined)
+    try {
+      onChanged(await changeExamDate(subject.id, value))
+      setEditing(false)
+    } catch (reason) {
+      setError(messageOf(reason))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function cancel() {
+    setEditing(false)
+    setValue(subject.exam_date)
+    setError(undefined)
+  }
+
+  return (
+    <KeyFigure label="Examen final" value={Math.max(days, 0)} unit={days < 2 ? 'jour' : 'jours'}>
+      {editing ? (
+        <div className="subject-exam-edit">
+          <input
+            type="date"
+            className="field mono"
+            aria-label="Date de l'examen"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+          />
+          <span className="hint">
+            L'examen final et celui de mi-parcours suivent la nouvelle date, tant qu'ils ne
+            sont pas commencés.
+          </span>
+          {error && <Notice>{error}</Notice>}
+          <div className="actions">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={!value || value === subject.exam_date || saving}
+              onClick={() => void save()}
+            >
+              Enregistrer
+            </button>
+            <button type="button" className="button ghost" onClick={cancel}>
+              Annuler
+            </button>
+          </div>
+        </div>
+      ) : (
+        <span className="subject-exam">
+          <span className="hint">{days < 0 ? `${examDate}, déjà passé` : examDate}</span>
+          <button
+            type="button"
+            className="button ghost subject-exam-change"
+            onClick={() => setEditing(true)}
+          >
+            Changer
+          </button>
+        </span>
+      )}
+    </KeyFigure>
   )
 }
 

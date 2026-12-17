@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import {
+  type Evening,
+  getPlanning,
   getStatistics,
   getStudyDays,
   getToday,
   listEvaluations,
   messageOf,
+  type PlannedSlot,
   type Statistics,
   type StudyDay,
   type Today,
@@ -14,11 +17,13 @@ import {
 import { DotBar } from '../../components/DotBar.tsx'
 import { Icon } from '../../components/Icon.tsx'
 import { KeyFigure } from '../../components/KeyFigure.tsx'
+import { useSettings } from '../../components/Layout.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { evaluationTitle, nextEvaluation, purpose } from '../../evaluations.ts'
 import {
   addDays,
+  count,
   dayAndMonth,
   dayLabel,
   dayToCome,
@@ -27,6 +32,7 @@ import {
   localDate,
   weekdayDate,
 } from '../../format.ts'
+import { clock, eveningStart, hour, slotLines, subjectsOf } from '../../planning.ts'
 import './HomeScreen.css'
 import { Regularity } from './Regularity.tsx'
 
@@ -34,11 +40,13 @@ const RECENT = 14 // days of study time
 const TALLEST = 150 // minutes: a bar of 120 px; the 15 minutes of the minimum are 12 px
 const INITIAL = new Intl.DateTimeFormat('fr-FR', { weekday: 'narrow' })
 
-/** Accueil: the day, the button that starts the session, the next evaluation, then
- *  the regularity, the study time of the last 14 days and the mastery by subject. The
- *  programme of the evening comes with the planning. */
+/** Accueil: the day, the button that starts the session, the programme of the evening
+ *  and the next evaluation, then the regularity, the study time of the last 14 days
+ *  and the mastery by subject. */
 export function HomeScreen() {
+  const { settings } = useSettings()
   const [day, setDay] = useState<Today>()
+  const [evening, setEvening] = useState<Evening>()
   const [next, setNext] = useState<UpcomingEvaluation>()
   const [days, setDays] = useState<StudyDay[]>()
   const [stats, setStats] = useState<Statistics>()
@@ -48,6 +56,8 @@ export function HomeScreen() {
     getToday().then(setDay, (reason: unknown) => setError(messageOf(reason)))
     // Only cards: what cannot be read, Accueil does not show.
     listEvaluations().then((evaluations) => setNext(nextEvaluation(evaluations)), () => {})
+    const today = isoDay(new Date())
+    getPlanning(today, today).then(([tonight]) => setEvening(tonight), () => {})
     getStudyDays().then(setDays, () => {})
     getStatistics('four_weeks').then(setStats, () => {})
   }, [])
@@ -79,10 +89,18 @@ export function HomeScreen() {
                 : 'rien à réviser : place à une notion nouvelle'
             }
           />
+          {evening && <Tonight slots={evening.slots} />}
           <KeyFigure label="Jours réussis" value={day.successful_days} context={dayContext(day)} />
         </div>
       )}
-      {next && <NextEvaluation evaluation={next} />}
+      {(evening || next) && (
+        <div className="home-evening">
+          {evening && <Programme slots={evening.slots} due={day?.due} />}
+          {next && (
+            <NextEvaluation evaluation={next} at={eveningStart(settings, next.day)} />
+          )}
+        </div>
+      )}
       {days && <Regularity days={days} today={today} />}
       {(days || stats) && (
         <div className="home-charts">
@@ -175,8 +193,77 @@ function MasteryBySubject({ subjects }: { subjects: Statistics['subjects'] }) {
   )
 }
 
+/** Ce soir: when the evening goes on, and with what (R36). */
+function Tonight({ slots }: { slots: PlannedSlot[] }) {
+  const next = slots.find((slot) => slot.kind !== 'pause' && slot.state === 'planned')
+  return (
+    <KeyFigure
+      label="Ce soir"
+      value={next ? clock(next.start) : '—'}
+      context={next ? subjectsOf(slots) : 'Tout est fait pour ce soir.'}
+    />
+  )
+}
+
+/** Au programme ce soir: the evening of today, slot by slot, as the planning has it. */
+function Programme({ slots, due }: { slots: PlannedSlot[]; due: number | undefined }) {
+  const last = slots[slots.length - 1]
+  return (
+    <section className="card home-programme">
+      <div className="home-section-head">
+        <h2>Au programme ce soir</h2>
+        <span className="mono home-programme-total">
+          {duration(last.start + last.minutes - slots[0].start)}
+        </span>
+      </div>
+      <ul>
+        {slots.map((slot, k) => {
+          const [title, line] = programmeLines(slot, due)
+          return (
+            <li key={k} className={slot.state === 'done' ? 'done' : undefined}>
+              <span className="mono">{clock(slot.start)}</span>
+              <span className="home-programme-what">
+                <span className="home-programme-title">
+                  {title}
+                  {slot.state === 'done' && (
+                    <span aria-label="fait" role="img">
+                      <Icon name="check" size={14} />
+                    </span>
+                  )}
+                </span>
+                <span className="hint">{line}</span>
+              </span>
+              <span className="mono hint">{duration(slot.minutes)}</span>
+            </li>
+          )
+        })}
+      </ul>
+      <Link to="/planning" className="button ghost home-programme-link">
+        Voir l'emploi du temps
+      </Link>
+    </section>
+  )
+}
+
+/** A slot of the programme: "Statistiques · chapitre 4" over the title of its notion,
+ *  the daily queue over the questions to review. */
+function programmeLines(slot: PlannedSlot, due: number | undefined): [string, string] {
+  if (slot.kind === 'queue') {
+    if (slot.state === 'done' || due === undefined) return ['File du jour', 'Questions à réviser']
+    return ['File du jour', due ? `${count(due, 'question')} à réviser` : 'Rien à réviser']
+  }
+  if (slot.kind === 'notion') {
+    return [
+      `${slot.subject} · chapitre ${slot.chapter_number}`,
+      slot.notion_title ?? `${slot.chapter_title}, pas encore découpé en notions`,
+    ]
+  }
+  if (slot.kind === 'pause') return ['Pause', 'Compte à rebours fixe']
+  return slotLines(slot)
+}
+
 /** The next evaluation: its day first, then how it is taken and what it is for. */
-function NextEvaluation({ evaluation }: { evaluation: UpcomingEvaluation }) {
+function NextEvaluation({ evaluation, at }: { evaluation: UpcomingEvaluation; at: number }) {
   const [dayOfMonth, month] = dayAndMonth(evaluation.day)
   const when = dayToCome(evaluation.day)
   const taking = `${duration(evaluation.minutes)}, chronométrée, sans le cours.`
@@ -191,7 +278,7 @@ function NextEvaluation({ evaluation }: { evaluation: UpcomingEvaluation }) {
       <span>
         {evaluation.started
           ? 'Commencée : le temps court, même app fermée.'
-          : `${when.charAt(0).toUpperCase()}${when.slice(1)}. ${taking}`}
+          : `${when.charAt(0).toUpperCase()}${when.slice(1)} à ${hour(at)}. ${taking}`}
       </span>
       <span className="hint">{purpose(evaluation)}</span>
       <Link to="/evaluations" className="button ghost home-evaluation-link">

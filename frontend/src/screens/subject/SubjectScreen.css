@@ -139,3 +139,23 @@
   padding: 8px;
   line-height: 1.5;
 }
+
+/* Examen final: its date, and the button that changes it (R20). */
+.subject-exam {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.subject-exam-change {
+  height: 28px;
+  margin: -6px -8px -6px 0;
+  padding: 0 10px;
+}
+
+.subject-exam-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

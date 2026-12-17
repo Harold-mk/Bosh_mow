@@ -1,8 +1,9 @@
 /* How a slot of the planning is named and described (R36), on Planning, and on
    Accueil and the Bilan, which announce the next evening. */
 
-import type { PlannedSlot } from './api.ts'
+import type { PlannedSlot, Settings } from './api.ts'
 import { evaluationTitle, kindTitle, purpose } from './evaluations.ts'
+import { count, localDate } from './format.ts'
 
 /** A time of the day, from minutes after midnight: "9:05", "19:30". */
 export function clock(minutes: number): string {
@@ -13,6 +14,42 @@ export function clock(minutes: number): string {
 export function hour(minutes: number): string {
   const rest = minutes % 60
   return `${Math.floor(minutes / 60)} h${rest ? ` ${String(rest).padStart(2, '0')}` : ''}`
+}
+
+/** When the evening of a day starts, which also opens with its evaluations (R36). */
+export function eveningStart(settings: Settings, isoDate: string): number {
+  const weekend = [0, 6].includes(localDate(isoDate).getDay())
+  return weekend ? settings.weekend_start : settings.weekday_start
+}
+
+/** What is left of an evening, for a tile: "Statistiques, puis Python data", the
+ *  evaluations by their title; "File du jour" when no notion is left. */
+export function subjectsOf(slots: PlannedSlot[]): string {
+  const names: string[] = []
+  for (const slot of slots) {
+    if (slot.state !== 'planned' || (slot.kind !== 'notion' && slot.kind !== 'evaluation')) {
+      continue
+    }
+    const name = slotLines(slot)[0]
+    if (names[names.length - 1] !== name) names.push(name)
+  }
+  return names.length ? names.join(', puis ') : 'File du jour'
+}
+
+/** An evening in a sentence: "File du jour, puis Statistiques, 4.4 Écart-type, et 1
+ *  autre notion." */
+export function eveningSentence(slots: PlannedSlot[]): string {
+  const notions = slots.filter((slot) => slot.kind === 'notion')
+  const parts = slots
+    .filter((slot) => slot.kind === 'queue' || slot.kind === 'evaluation' || slot === notions[0])
+    .map((slot, k) => {
+      if (slot.kind === 'notion') return `${slot.subject}, ${notionLabel(slot)}`
+      if (slot.kind === 'queue') return k === 0 ? 'File du jour' : 'la file du jour'
+      return slotLines(slot)[0]
+    })
+  const others =
+    notions.length > 1 ? `, et ${count(notions.length - 1, 'autre notion', 'autres notions')}` : ''
+  return `${parts.join(', puis ')}${others}.`
 }
 
 /** The notion of a slot: "4.4 Écart-type"; of a chapter not cut yet, "Chapitre 5,
