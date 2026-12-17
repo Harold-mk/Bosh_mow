@@ -29,8 +29,16 @@
   align-self: stretch;
 }
 
-.focus-header .exam-closed {
+/* During the taking: the course closed, then the way out. */
+.exam-header-end {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.focus-header .exam-closed {
+  margin-left: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;

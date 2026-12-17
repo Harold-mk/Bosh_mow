@@ -60,17 +60,10 @@ export function ExamScreen() {
 
   return (
     <div className="focus">
-      <FocusHeader
-        label={exam ? `Évaluation · ${evaluationTitle(exam)}` : 'Évaluation'}
-        action={
-          taking && (
-            <span className="label exam-closed">
-              <Icon name="lock" size={16} />
-              Cours et assistant fermés pendant l'évaluation
-            </span>
-          )
-        }
-      />
+      {/* The taking draws its own header, with its way out. */}
+      {!taking && (
+        <FocusHeader label={exam ? `Évaluation · ${evaluationTitle(exam)}` : 'Évaluation'} />
+      )}
       {error && (
         <div className="exam-alone">
           <Notice>{error}</Notice>
