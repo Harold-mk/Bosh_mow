@@ -11,8 +11,9 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
 > **Status:** early development. The first five parts are ready: setting up a subject from
 > its files, studying it with questions written by Claude and reviewed with spaced
 > repetition, grading every kind of answer, by the code or by Claude, practising with
-> exercises solved step by step, and taking timed exams graded by Claude. Statistics,
-> planning and the reader's assistant come next.
+> exercises solved step by step, and taking timed exams graded by Claude. The statistics
+> of the sixth part are ready too; planning, settings, translation and the reader's
+> assistant come next.
 
 ## What it does today
 
@@ -131,7 +132,27 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
   your argument. Claude re-examines it point by point; points can only be added, and a
   retake that is no longer needed is cancelled.
 
-Coming next: statistics, planning, translation and an assistant in the reader.
+### Statistics
+
+- **Measured by your answers, not by a feeling:** a notion is mastered once each of its
+  review questions has been answered right at least once 7 days or more after the
+  previous answer. A subject's mastery weighs each chapter by its pages, and a chapter not
+  cut into notions yet counts as nothing mastered; 80 % is the threshold.
+- **Statistiques page:** over the last 4 weeks or since the start, your study time, your
+  successful days, your right answers and your questions; the study time by day, week or
+  month, split between reviews and new notions, with its figures in a table; the mastery,
+  right answers and time of each subject; how often you are right when sure, hesitant or
+  guessing, in a sentence; and when your mind wandered.
+- **Home page:** your regularity over the year, your study time of the last 14 days
+  against the 15-minute minimum, and the mastery of each subject.
+- **Subject page:** its mastery, its retention (right answers to questions asked again 7
+  days or more later), the time spent on it and how right you are for each confidence.
+- **Session report:** at the end of the daily review, and of the whole sitting once the
+  notions that follow it are done: time, questions, right answers, the daily minimum, the
+  questions to review, the test of each notion studied, your confidence and when the
+  questions come back.
+
+Coming next: planning and reminders, settings, translation and an assistant in the reader.
 
 ## How it works
 
@@ -153,6 +174,8 @@ Coming next: statistics, planning, translation and an assistant in the reader.
   API of Ollama, with the same prompt and the same checks.
 - When a verdict changes after the fact (a claim accepted, a provisional grading
   overruled), the question is rescheduled by replaying all its answers with FSRS.
+- The statistics are computed from the history of your answers and sessions each time
+  they are shown: no figure is stored apart from that history.
 - Each AI task has a versioned prompt in [`prompts/`](prompts), a Pydantic output schema
   and automatic checks. The tests never call an AI: they use a fake one.
 - The reader draws only the PDF pages near the screen, so that a long book stays light.
