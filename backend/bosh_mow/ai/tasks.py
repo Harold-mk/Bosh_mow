@@ -78,6 +78,18 @@ def latest_task(
     return get_task(connection, row[0]) if row else None
 
 
+def latest_task_with(
+    connection: sqlite3.Connection, kind: str, key: str, value: int
+) -> Task | None:
+    """The last task of a kind whose input has `key` equal to `value`, or None."""
+    row = connection.execute(
+        "SELECT id FROM ai_task WHERE kind = ? AND json_extract(input, ?) = ?"
+        " ORDER BY id DESC LIMIT 1",
+        (kind, f"$.{key}", value),
+    ).fetchone()
+    return get_task(connection, row[0]) if row else None
+
+
 def retry_now(connection: sqlite3.Connection, task_id: int) -> None:
     """Make a task that waits for its engine due at once (e.g. after a login)."""
     _update(connection, task_id, "not_before = NULL")

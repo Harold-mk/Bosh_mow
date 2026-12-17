@@ -33,7 +33,13 @@ from bosh_mow.ai.schemas import (
     T3Answer,
     T3Exercise,
 )
-from bosh_mow.ai.tasks import Handler, Task, add_task, get_task, retry_now
+from bosh_mow.ai.tasks import (
+    Handler,
+    add_task,
+    get_task,
+    latest_task_with,
+    retry_now,
+)
 from bosh_mow.content.repository import (
     NewNotion,
     NewQuestion,
@@ -134,7 +140,7 @@ def prepare_notions(
         "chapter": {
             "number": number,
             "title": title,
-            "objectives": _objectives(connection, chapter_id),
+            "objectives": chapter_objectives(connection, chapter_id),
         },
         "files": [
             {
@@ -172,7 +178,7 @@ def check_notions(answer: T1Pass2Answer, files: Sequence[ChapterFile]) -> list[s
 def request_preparation(connection: sqlite3.Connection, chapter_id: int) -> None:
     """Ask for the notions of a chapter in the background; a request that waits for
     Claude is tried again at once."""
-    task = _latest_task(connection, NOTIONS_TASK, "chapter_id", chapter_id)
+    task = latest_task_with(connection, NOTIONS_TASK, "chapter_id", chapter_id)
     if task is not None and task.status == "pending":
         retry_now(connection, task.id)
     elif task is None or task.status != "running":
@@ -278,7 +284,7 @@ def prepare_questions(
         "subject": subject,
         "chapter": {
             "title": chapter,
-            "objectives": _objectives(connection, chapter_id),
+            "objectives": chapter_objectives(connection, chapter_id),
         },
         "notion": {
             "title": title,
@@ -339,7 +345,7 @@ def request_questions(connection: sqlite3.Connection, notion_id: int) -> None:
     subject_id, written = row
     if written:
         return
-    task = _latest_task(connection, QUESTIONS_TASK, "notion_id", notion_id)
+    task = latest_task_with(connection, QUESTIONS_TASK, "notion_id", notion_id)
     if task is not None and task.status == "pending":
         retry_now(connection, task.id)
     elif task is None or task.status != "running":
@@ -350,7 +356,7 @@ def questions_state(
     connection: sqlite3.Connection, notion_id: int
 ) -> QuestionsState | None:
     """Where the writing of the questions of a notion stands; None if never asked."""
-    task = _latest_task(connection, QUESTIONS_TASK, "notion_id", notion_id)
+    task = latest_task_with(connection, QUESTIONS_TASK, "notion_id", notion_id)
     return QuestionsState(task.status, task.error) if task else None
 
 
@@ -394,7 +400,7 @@ def prepare_exercises(
         "subject": subject,
         "chapter": {
             "title": chapter,
-            "objectives": _objectives(connection, chapter_id),
+            "objectives": chapter_objectives(connection, chapter_id),
         },
         "notion": {
             "title": title,
@@ -455,7 +461,7 @@ def request_exercises(connection: sqlite3.Connection, notion_id: int) -> None:
     subject_id, written = row
     if written:
         return
-    task = _latest_task(connection, EXERCISES_TASK, "notion_id", notion_id)
+    task = latest_task_with(connection, EXERCISES_TASK, "notion_id", notion_id)
     if task is not None and task.status == "pending":
         retry_now(connection, task.id)
     elif task is None or task.status == "failed":
@@ -482,7 +488,7 @@ def exercises_state(
     connection: sqlite3.Connection, notion_id: int
 ) -> ExercisesState | None:
     """Where the writing of the exercises of a notion stands; None if never asked."""
-    task = _latest_task(connection, EXERCISES_TASK, "notion_id", notion_id)
+    task = latest_task_with(connection, EXERCISES_TASK, "notion_id", notion_id)
     if task is None:
         return None
     none_reason = (task.result or {}).get("none_reason")
@@ -634,7 +640,7 @@ def _wait_for_descriptions(
             )
 
 
-def _objectives(connection: sqlite3.Connection, chapter_id: int) -> list[str]:
+def chapter_objectives(connection: sqlite3.Connection, chapter_id: int) -> list[str]:
     return [
         text
         for (text,) in connection.execute(
@@ -663,18 +669,6 @@ def _clean(text: str) -> str:
     """The lines of a text, without blank lines or extra spaces."""
     lines = (" ".join(line.split()) for line in text.splitlines())
     return "\n".join(line for line in lines if line)
-
-
-def _latest_task(
-    connection: sqlite3.Connection, kind: str, key: str, value: int
-) -> Task | None:
-    """The last task of a kind whose input has `key` equal to `value`."""
-    row = connection.execute(
-        "SELECT id FROM ai_task WHERE kind = ? AND json_extract(input, ?) = ?"
-        " ORDER BY id DESC LIMIT 1",
-        (kind, f"$.{key}", value),
-    ).fetchone()
-    return get_task(connection, row[0]) if row else None
 
 
 def _to_question(question: T2Question) -> NewQuestion:

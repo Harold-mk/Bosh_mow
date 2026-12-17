@@ -103,6 +103,24 @@ class T3Answer(BaseModel):
     exercises: list[T3Exercise]
 
 
+class T4Answer(BaseModel):
+    """T4: what a question written by the student needs to be graded by Claude (T6),
+    in the language of the question. The question stays as written: a reformulation is
+    only proposed, the student chooses."""
+
+    notion: int  # the id of its notion, among those given
+    type: Literal["concept", "calculation", "code"]
+    level: Literal["recall", "explain", "apply", "analyze"]  # R5
+    difficulty: int  # 1 to 3
+    first_page: int
+    last_page: int
+    expected_answer: str
+    criteria: list[str]  # 2 to 4, what a right answer says
+    frequent_errors: list[str]
+    reformulation: str | None  # when the question is ambiguous or too wide
+    out_of_course: bool  # "hors_cours": the answer is not in the document
+
+
 class T7Question(T2Question):
     """A question of an evaluation (T7): the format of T2, on one of the notions given,
     with the objectives it evaluates. Never a pretest: its role is not asked."""

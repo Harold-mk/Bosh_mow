@@ -43,6 +43,18 @@ from bosh_mow.content.repository import (
     get_questions,
     report_question,
 )
+from bosh_mow.content.user_questions import (
+    Passage,
+    Reviewed,
+    UserQuestion,
+    add_to_reviews,
+    chapter_questions,
+    from_chapter,
+    from_passage,
+    get_user_question,
+    remove_user_question,
+    retry_completion,
+)
 from bosh_mow.db.connection import connect
 from bosh_mow.exams import taking
 from bosh_mow.exams.contests import contest
@@ -703,6 +715,79 @@ def questions_at_the_end(notion_id: int, db: Database) -> list[QuestionToAsk]:
         raise HTTPException(404, "Cette notion n'existe pas.") from missing
 
 
+@dataclass(frozen=True)
+class QuestionOnPassage:
+    """A question written on a passage of the reader (T4)."""
+
+    statement: str
+    page: int
+    passage: str
+
+
+@dataclass(frozen=True)
+class QuestionOnChapter:
+    """A question written from the Chapitre page (T4)."""
+
+    statement: str
+
+
+@router.post("/resources/{resource_id}/user-questions", status_code=201)
+def write_on_passage(
+    resource_id: int, written: QuestionOnPassage, db: Database
+) -> UserQuestion:
+    """A question written on a passage: Claude completes it in the background (T4)."""
+    _resource(db, resource_id)
+    passage = Passage(resource_id, written.page, written.passage)
+    return _user_question(db, from_passage(db, passage, written.statement))
+
+
+@router.post("/subjects/{subject_id}/chapters/{number}/user-questions", status_code=201)
+def write_on_chapter(
+    subject_id: int, number: int, written: QuestionOnChapter, db: Database
+) -> UserQuestion:
+    """A question written from the Chapitre page: Claude completes it in the
+    background and finds its notion (T4)."""
+    chapter_id = _chapter_id(db, subject_id, number)
+    return _user_question(db, from_chapter(db, chapter_id, written.statement))
+
+
+@router.get("/subjects/{subject_id}/chapters/{number}/user-questions")
+def questions_written(subject_id: int, number: int, db: Database) -> list[UserQuestion]:
+    """The questions the student wrote on a chapter, the last one first."""
+    return chapter_questions(db, _chapter_id(db, subject_id, number))
+
+
+@router.get("/user-questions/{user_question_id}")
+def question_written(user_question_id: int, db: Database) -> UserQuestion:
+    """Where a question written by the student stands: the interface asks until
+    Claude has completed it."""
+    return _user_question(db, user_question_id)
+
+
+@router.post("/user-questions/{user_question_id}/add")
+def add_written_question(
+    user_question_id: int, reviewed: Reviewed, db: Database
+) -> UserQuestion:
+    """Add a question written by the student to the reviews, once reviewed (T4)."""
+    _user_question(db, user_question_id)
+    add_to_reviews(db, user_question_id, reviewed, datetime.now(UTC))
+    return _user_question(db, user_question_id)
+
+
+@router.post("/user-questions/{user_question_id}/retry", status_code=204)
+def complete_again(user_question_id: int, db: Database) -> None:
+    """Ask Claude again for a question that waits for it, or whose completion failed."""
+    _user_question(db, user_question_id)
+    retry_completion(db, user_question_id)
+
+
+@router.delete("/user-questions/{user_question_id}", status_code=204)
+def drop_written_question(user_question_id: int, db: Database) -> None:
+    """Drop a question written by the student, until it is added to the reviews."""
+    _user_question(db, user_question_id)
+    remove_user_question(db, user_question_id)
+
+
 @router.post("/sessions/{session_id}/gradings", status_code=202)
 def send_open_answer(
     session_id: int,
@@ -983,6 +1068,13 @@ def reading_time(reading_id: int, time: ReadingTime, db: Database) -> None:
         count_reading(db, reading_id, time.seconds, datetime.now(UTC))
     except LookupError as missing:
         raise HTTPException(404, str(missing)) from None
+
+
+def _user_question(db: sqlite3.Connection, user_question_id: int) -> UserQuestion:
+    question = get_user_question(db, user_question_id)
+    if question is None:
+        raise HTTPException(404, "Cette question n'existe pas.")
+    return question
 
 
 def _chapter_id(db: sqlite3.Connection, subject_id: int, number: int) -> int:

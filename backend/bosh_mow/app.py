@@ -21,7 +21,7 @@ from bosh_mow.ai.gateway import Gateway
 from bosh_mow.ai.ollama import OllamaEngine
 from bosh_mow.ai.tasks import start_worker
 from bosh_mow.api import create_app
-from bosh_mow.content import preparation
+from bosh_mow.content import preparation, user_questions
 from bosh_mow.db.connection import connect
 from bosh_mow.db.migrate import apply_migrations
 from bosh_mow.exams import contests, marking, planning
@@ -115,6 +115,7 @@ def main() -> None:
         preparation.NOTIONS_TASK: preparation.notions_handler(gateway),
         preparation.QUESTIONS_TASK: preparation.questions_handler(gateway),
         preparation.EXERCISES_TASK: preparation.exercises_handler(gateway),
+        user_questions.TASK: user_questions.completion_handler(gateway),
         gradings.TASK: gradings.grading_handler(grade),
         gradings.VERIFY_TASK: gradings.verification_handler(check),
         claims.TASK: claims.claim_handler(check),

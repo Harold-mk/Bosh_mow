@@ -121,6 +121,21 @@ def save_questions(
         _insert_questions(connection, notion_id, questions)
 
 
+def add_question(
+    connection: sqlite3.Connection, notion_id: int, question: NewQuestion
+) -> int:
+    """Add one question to a notion, after those it has: a question written by the
+    student (T4). Return its id."""
+    with connection:
+        _insert_questions(connection, notion_id, [question])
+        (question_id,) = connection.execute(
+            "SELECT id FROM question WHERE notion_id = ?"
+            " ORDER BY position DESC LIMIT 1",
+            (notion_id,),
+        ).fetchone()
+    return question_id
+
+
 def save_exercises(
     connection: sqlite3.Connection, notion_id: int, exercises: Sequence[NewQuestion]
 ) -> None:
