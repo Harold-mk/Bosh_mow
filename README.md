@@ -12,8 +12,8 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
 > its files, studying it with questions written by Claude and reviewed with spaced
 > repetition, grading every kind of answer, by the code or by Claude, practising with
 > exercises solved step by step, and taking timed exams graded by Claude. The statistics
-> of the sixth part are ready too; planning, settings, translation and the reader's
-> assistant come next.
+> and the planning of the sixth part are ready too; settings, translation and the
+> reader's assistant come next.
 
 ## What it does today
 
@@ -49,7 +49,8 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
   full-screen session. You say how sure you were of each answer ("Sûr", "Hésitant", "Au
   hasard"): with its grading, this sets the next review date with FSRS. A missed question
   comes back later in the session; what is left after 15 minutes waits for the next day.
-- **A new notion:** after the review, the next notion of the subject whose exam is closest:
+- **A new notion:** after the review, the next notion of the subject furthest behind its
+  final exam:
   a warm-up question on a notion already learned, two pretest questions, a guided reading
   of its pages (the text is hidden after 10 minutes: you look for the answers from memory),
   a test of its five review questions, the "why?" one last, its exercises, then a 5-minute
@@ -106,8 +107,10 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
 
 - **Planned for you:** a chapter exam 2 days after its last notion is studied, a mid-term
   halfway to the final, the final exam 7 days before the exam date, and two retests 30 and
-  90 days after it. The dates follow the exam date of the subject. The "Évaluations" page
-  lists those to come and those taken, with their mark; the home page shows the next one.
+  90 days after it. The dates follow the exam date of the subject, which can be changed
+  on its page: the final and the mid-term move with it until they are started. Each exam
+  is set at the start of the evening of its day. The "Évaluations" page lists those to
+  come and those taken, with their mark; the home page shows the next one.
 - **Written by Claude:** 2 days before its day, Claude writes the exam in the background:
   questions never seen in a session, on the notions already studied only, with at least
   half of the points on applying and analysing, and every objective asked at least twice.
@@ -152,7 +155,27 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
   questions to review, the test of each notion studied, your confidence and when the
   questions come back.
 
-Coming next: planning and reminders, settings, translation and an assistant in the reader.
+### Planning and reminders
+
+- **Your evenings:** each one starts at its hour (19:00 on weekdays and 10:00 at the
+  weekend by default) and lasts your study time of that day. It holds the exams of the
+  day, then the daily review (15 minutes), then 30-minute notions with a 5-minute break
+  between two, as many as fit whole.
+- **Worked back from your exams:** each notion goes to the subject furthest behind, the
+  one with the most notions left per day before its final exam; a chapter not cut yet
+  counts about one notion per 6 pages.
+- **Planning page:** the week as an hourly grid, with what was done, what was missed and
+  what is planned; a slot opens its detail, and today's starts the session. The settings
+  window changes the hours, the study times and the "if… then…" plan, and the grid
+  follows at once. A missed evening is not carried over as a debt: what was planned moves
+  to the following days.
+- **Home and session report:** a "Ce soir" tile with the hour of the next slot, the
+  programme of the evening, and after a session the next one, tomorrow.
+- **Reminder:** once switched on, a Windows notification shows your plan at the start of
+  each evening, unless the minimum session is already done; a click opens the app. When
+  the app is open, it shows the reminder itself.
+
+Coming next: settings, translation and an assistant in the reader.
 
 ## How it works
 
@@ -174,8 +197,12 @@ Coming next: planning and reminders, settings, translation and an assistant in t
   API of Ollama, with the same prompt and the same checks.
 - When a verdict changes after the fact (a claim accepted, a provisional grading
   overruled), the question is rescheduled by replaying all its answers with FSRS.
-- The statistics are computed from the history of your answers and sessions each time
-  they are shown: no figure is stored apart from that history.
+- The statistics and the planning are computed from the history of your answers and
+  sessions each time they are shown: no figure and no plan is stored apart from that
+  history.
+- The reminder is two scheduled tasks of Windows, created and removed by the app; they
+  run the app with `--reminder`, which shows the notification through PowerShell,
+  without any extra library.
 - Each AI task has a versioned prompt in [`prompts/`](prompts), a Pydantic output schema
   and automatic checks. The tests never call an AI: they use a fake one.
 - The reader draws only the PDF pages near the screen, so that a long book stays light.
