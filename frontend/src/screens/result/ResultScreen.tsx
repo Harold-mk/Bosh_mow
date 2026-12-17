@@ -74,12 +74,12 @@ export function ResultScreen() {
     <div className="focus result-page">
       <FocusHeader label={exam ? `Évaluation · ${evaluationTitle(exam)}` : 'Évaluation'} />
       {error && (
-        <div className="result">
+        <div className="result-sheet">
           <Notice>{error}</Notice>
         </div>
       )}
       {exam && report && (
-        <main className="result">
+        <main className="result-sheet">
           <div className="result-top">
             <section className="card result-score" aria-label="Note">
               <span className="label">Résultat</span>
