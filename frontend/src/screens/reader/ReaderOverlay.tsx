@@ -29,7 +29,11 @@ export function ReaderOverlay({ resourceId, page, backLabel, onClose }: Props) {
         if (event.key === 'Escape') onClose()
       }}
     >
-      <Reader resourceId={resourceId} page={page} back={{ label: backLabel, onClick: onClose }} />
+      <Reader
+        resourceId={resourceId}
+        opening={{ page }}
+        back={{ label: backLabel, onClick: onClose }}
+      />
     </div>
   )
 }

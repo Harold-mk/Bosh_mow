@@ -3,9 +3,10 @@ import {
   GlobalWorkerOptions,
   type PDFDocumentProxy,
   type RenderTask,
+  TextLayer,
 } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { messageOf } from '../../api.ts'
 import { Notice } from '../../components/Notice.tsx'
 import { type PagesProps, usePageScroll } from './pageScroll.ts'
@@ -17,8 +18,15 @@ const WIDEST = 860 // px: a page at 100 % fills the reader up to this width
 const NEAR = '150% 0px' // pages drawn: those within a screen and a half of the view
 
 /** The pages of a PDF as they are (R4), one after the other: each one is drawn when it
- *  comes near the view and let go when it leaves, so that a long book stays light. */
-export default function PdfPages({ url, zoom, target, onPage }: PagesProps & { url: string }) {
+ *  comes near the view and let go when it leaves, so that a long book stays light. Over
+ *  each page drawn, its text, invisible, can be selected (R37). */
+export default function PdfPages({
+  url,
+  zoom,
+  target,
+  onPage,
+  onText,
+}: PagesProps & { url: string }) {
   const box = useRef<HTMLDivElement>(null)
   const [pdf, setPdf] = useState<PDFDocumentProxy>()
   const [sizes, setSizes] = useState<{ width: number; height: number }[]>([]) // at scale 1
@@ -97,6 +105,7 @@ export default function PdfPages({ url, zoom, target, onPage }: PagesProps & { u
             height={size.height * scale}
             scale={scale}
             near={near.has(k + 1)}
+            onText={onText}
           />
         ))}
     </div>
@@ -110,34 +119,65 @@ type PageProps = {
   height: number
   scale: number
   near: boolean
+  onText: () => void
 }
 
-function PdfPage({ pdf, number, width, height, scale, near }: PageProps) {
+function PdfPage({ pdf, number, width, height, scale, near, onText }: PageProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const text = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!near) return
     let stopped = false
     let task: RenderTask | undefined
+    let layer: TextLayer | undefined
     pdf.getPage(number).then((page) => {
       const target = canvas.current
-      if (stopped || !target) return
+      const words = text.current
+      if (stopped || !target || !words) return
       // Drawn at the density of the screen, shown at its size: sharp text.
       const viewport = page.getViewport({ scale: scale * (window.devicePixelRatio || 1) })
       target.width = Math.floor(viewport.width)
       target.height = Math.floor(viewport.height)
       task = page.render({ canvas: target, viewport })
       task.promise.catch(() => {}) // cancelled: the page left, or the zoom changed
+      // The text, placed over its drawing at the size the page is shown.
+      words.replaceChildren()
+      layer = new TextLayer({
+        textContentSource: page.streamTextContent(),
+        container: words,
+        viewport: page.getViewport({ scale }),
+      })
+      layer.render().then(
+        () => {
+          if (stopped) return
+          const end = document.createElement('div')
+          end.className = 'endOfContent' // a selection ends at the page, not at the top
+          words.append(end)
+          onText()
+        },
+        () => {}, // cancelled
+      )
     })
     return () => {
       stopped = true
       task?.cancel()
+      layer?.cancel()
     }
-  }, [pdf, number, scale, near])
+  }, [pdf, number, scale, near, onText])
 
+  // The text layer of PDF.js sizes itself from these: the page as it is shown.
+  const style = {
+    width,
+    height,
+    '--total-scale-factor': scale,
+    '--scale-round-x': '1px',
+    '--scale-round-y': '1px',
+  } as CSSProperties
   return (
-    <div className="pdf-page" data-page={number} style={{ width, height }} aria-label={`Page ${number}`}>
+    <div className="pdf-page" data-page={number} style={style} aria-label={`Page ${number}`}>
       {near && <canvas ref={canvas} />}
+      {near && <div ref={text} className="textLayer page-text" />}
     </div>
   )
 }

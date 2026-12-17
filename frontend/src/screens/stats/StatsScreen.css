@@ -153,7 +153,8 @@
 }
 
 /* Temps d'étude: the columns of dots, review in black at the bottom, new notions in
-   light gray above, the empty cells in a lighter one. */
+   light gray above, free reading in a darker gray on top, the empty cells in a
+   lighter one. */
 .study-chart {
   display: flex;
   flex-direction: column;
@@ -224,6 +225,12 @@
 .study-chart rect.notions {
   fill: #b5b8bd;
   background: #b5b8bd;
+}
+
+.chart-key.reading,
+.study-chart rect.reading {
+  fill: #74777d;
+  background: #74777d;
 }
 
 .study-chart rect.empty {

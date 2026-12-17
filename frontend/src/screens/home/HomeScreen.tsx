@@ -119,7 +119,8 @@ function RecentTime({ days, today }: { days: StudyDay[]; today: string }) {
   const bars = Array.from({ length: RECENT }, (_, k) => {
     const iso = addDays(today, k - RECENT + 1)
     const day = byDay.get(iso)
-    return { iso, minutes: day ? day.review + day.notions : 0, today: k === RECENT - 1 }
+    const minutes = day ? day.review + day.notions + day.reading : 0
+    return { iso, minutes, today: k === RECENT - 1 }
   })
   return (
     <section className="card home-time">

@@ -62,6 +62,12 @@ const PATHS = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  highlight: (
+    <>
+      <path d="M14 4l6 6-9 9H5v-6z" />
+      <path d="M4 21h16" />
+    </>
+  ),
   minus: <path d="M6 12h12" />,
   outline: (
     <>

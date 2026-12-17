@@ -258,6 +258,7 @@
 
 /* The pages as they are, one after the other on the gray background. */
 .reader-body {
+  position: relative; /* the menu of a passage is placed over the pages */
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -276,6 +277,7 @@
 }
 
 .pdf-page {
+  position: relative;
   flex: none;
   background: var(--color-card);
 }
@@ -299,7 +301,6 @@
 }
 
 .text-section {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -322,4 +323,106 @@
 
 .reader-overlay .reader {
   height: 100%;
+}
+
+/* The text of a PDF page, invisible over its drawing, as PDF.js places it (after its
+   pdf_viewer.css, Apache License 2.0): only a selection shows it. */
+.textLayer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+}
+
+.textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.textLayer .markedContent {
+  display: contents;
+}
+
+.textLayer span[role='img'] {
+  user-select: none;
+  cursor: default;
+}
+
+.textLayer ::selection {
+  background: rgb(0 95 204 / 0.25);
+  color: transparent;
+}
+
+.textLayer br::selection {
+  background: transparent;
+}
+
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+
+/* A highlighted passage (R37): a gray that lets the page show through. */
+::highlight(reader-highlight) {
+  background-color: rgb(17 18 20 / 0.14);
+}
+
+/* The menu of a passage selected, above it (Lecteur mockup). */
+.passage-menu {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--color-text);
+  box-shadow: 0 4px 16px rgb(17 18 20 / 0.18);
+}
+
+.passage-menu button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-card);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.passage-menu button:hover {
+  background: var(--color-primary-hover);
 }

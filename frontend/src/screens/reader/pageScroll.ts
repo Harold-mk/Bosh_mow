@@ -8,6 +8,7 @@ export type PagesProps = {
   zoom: number // in %
   target: Target
   onPage: (page: number) => void // the page in view, as the reading scrolls
+  onText: () => void // the text of a page is shown: its highlights can be drawn
 }
 
 /** Scroll to the target once the pages are laid out, and tell which page is in view

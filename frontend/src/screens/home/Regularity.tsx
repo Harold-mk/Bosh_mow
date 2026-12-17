@@ -46,7 +46,7 @@ export function Regularity({ days, today }: { days: StudyDay[]; today: string })
         continue
       }
       const day = byDay.get(iso)
-      const minutes = day ? day.review + day.notions : 0
+      const minutes = day ? day.review + day.notions + day.reading : 0
       if (day?.successful) successful += 1
       const color = LEVELS[level(minutes)].color
       const hover = tip(iso, minutes, day?.successful ?? false)

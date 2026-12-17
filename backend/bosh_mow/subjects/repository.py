@@ -83,6 +83,7 @@ class Resource:
     file_name: str
     kind: Kind
     page_count: int
+    read_at: str | None = None  # the last free reading (R37), in UTC
 
 
 @dataclass(frozen=True)
@@ -357,7 +358,7 @@ def get_subject(connection: sqlite3.Connection, subject_id: int) -> Subject | No
         Resource(*resource)
         for resource in connection.execute(
             """
-            SELECT r.id, r.file_name, r.kind, COUNT(p.number)
+            SELECT r.id, r.file_name, r.kind, COUNT(p.number), r.read_at
             FROM resource r LEFT JOIN page p ON p.resource_id = r.id
             WHERE r.subject_id = ?
             GROUP BY r.id

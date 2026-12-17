@@ -1,17 +1,26 @@
-import { Fragment, lazy, Suspense, useEffect, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
+  addHighlight,
+  countReading,
+  getHighlights,
   getOutline,
   getResource,
   getSubject,
   type Heading,
+  type Highlight,
   messageOf,
+  type NewHighlight,
+  removeHighlight,
   type ResourceView,
+  savePosition,
+  startReading,
   type Subject,
 } from '../../api.ts'
 import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { fileSummary } from '../../format.ts'
 import type { Target } from './pageScroll.ts'
+import { clearHighlights, drawHighlights, overlapping, selectedPassages } from './passages.ts'
 import './Reader.css'
 import { TextPages } from './TextPages.tsx'
 
@@ -19,37 +28,60 @@ import { TextPages } from './TextPages.tsx'
 const PdfPages = lazy(() => import('./PdfPages.tsx'))
 
 const ZOOM = { least: 80, most: 150, step: 10 } // in % of the width of the reader
+const SAVE_AFTER = 1500 // ms on a page before it is noted as the last one read
+const TICK = 15 // seconds between two counts of the reading time
+const IDLE = 180 // seconds without a move: the student is not reading any more
+
+/** Where the reader opens: a page, or the last page read within some pages (a
+ *  chapter), or, with neither, the last page read of the file (R37). */
+export type Opening = { page?: number; within?: [number, number] }
 
 type Props = {
   resourceId: number
-  page?: number // where it opens: a page of a PDF, a section of a Markdown file
+  opening?: Opening
   back?: { label: string; onClick: () => void } // over a session: the way back to it
+  free?: boolean // free reading (R37): its page and its time are noted
 }
 
+/** The selection, and what can be done with it, above it. */
+type Selected = { x: number; y: number; passages: NewHighlight[]; highlighted: Highlight[] }
+
 /** Lecteur: a file as it is (R4), its outline and its pages, under a bar that always
- *  says where the reading is. Highlights, the assistant and the questions at the end
- *  of a section come with lot 6. */
-export function Reader({ resourceId, page = 1, back }: Props) {
+ *  says where the reading is. A passage selected can be highlighted (R37). The
+ *  assistant and the questions at the end of a notion come later in lot 6. */
+export function Reader({ resourceId, opening = {}, back, free = false }: Props) {
   const [shown, setShown] = useState(resourceId) // another file of the subject can be read
   const [file, setFile] = useState<ResourceView>()
   const [subject, setSubject] = useState<Subject>()
   const [outline, setOutline] = useState<Heading[]>([])
-  const [current, setCurrent] = useState(page)
-  const [target, setTarget] = useState<Target>({ page, at: 0 })
+  const [current, setCurrent] = useState(opening.page ?? 1)
+  const [target, setTarget] = useState<Target>({ page: opening.page ?? 1, at: 0 })
   const [zoom, setZoom] = useState(100)
   const [menu, setMenu] = useState<'outline' | 'files'>()
+  const [highlights, setHighlights] = useState<Highlight[]>([])
+  const [drawn, setDrawn] = useState(0) // grows each time the text of a page is shown
+  const [selected, setSelected] = useState<Selected>()
   const [error, setError] = useState<string>()
+  const pages = useRef<HTMLDivElement>(null)
+  const asked = useRef<Opening | undefined>(opening) // for the first file only
 
   useEffect(() => {
     let stopped = false
     getResource(shown)
-      .then((found) => Promise.all([found, getSubject(found.subject_id), getOutline(found.id)]))
+      .then((found) =>
+        Promise.all([found, getSubject(found.subject_id), getOutline(found.id), getHighlights(found.id)]),
+      )
       .then(
-        ([found, owner, headings]) => {
+        ([found, owner, headings, saved]) => {
           if (stopped) return
+          const start = openingPage(asked.current ?? {}, found.last_page, free)
+          asked.current = undefined
           setFile(found)
           setSubject(owner)
           setOutline(headings)
+          setHighlights(saved)
+          setCurrent(start)
+          setTarget({ page: start, at: Date.now() })
         },
         (reason: unknown) => {
           if (!stopped) setError(messageOf(reason))
@@ -58,7 +90,103 @@ export function Reader({ resourceId, page = 1, back }: Props) {
     return () => {
       stopped = true
     }
-  }, [shown])
+  }, [shown, free])
+
+  // The highlights are drawn again as the pages show their text.
+  useEffect(() => {
+    if (pages.current) drawHighlights(pages.current, highlights)
+  }, [highlights, drawn])
+  useEffect(() => clearHighlights, [])
+  const onText = useCallback(() => setDrawn((count) => count + 1), [])
+
+  // Free reading: the page read is noted once the student stays on it (R37).
+  const fileId = file?.id
+  useEffect(() => {
+    if (!free || fileId === undefined) return
+    const timer = setTimeout(() => savePosition(fileId, current).catch(() => {}), SAVE_AFTER)
+    return () => clearTimeout(timer)
+  }, [free, fileId, current])
+
+  // Free reading: its time counts while the student moves in the window (R37).
+  useEffect(() => {
+    if (!free || fileId === undefined) return
+    let reading: number | undefined
+    let seconds = 0
+    let sent = 0
+    let moved = Date.now()
+    const move = () => {
+      moved = Date.now()
+    }
+    const send = () => {
+      if (reading === undefined || seconds === sent) return
+      sent = seconds
+      countReading(reading, seconds).catch(() => {}) // only statistics
+    }
+    startReading(fileId).then(
+      (started) => (reading = started.id),
+      () => {},
+    )
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible' && Date.now() - moved < IDLE * 1000) {
+        seconds += TICK
+      }
+      send()
+    }, TICK * 1000)
+    const events = ['pointermove', 'keydown', 'wheel', 'scroll'] as const
+    for (const event of events) window.addEventListener(event, move, true)
+    return () => {
+      clearInterval(timer)
+      for (const event of events) window.removeEventListener(event, move, true)
+      send()
+    }
+  }, [free, fileId])
+
+  /** A passage selected in the pages: the menu of what can be done with it. */
+  function select() {
+    const selection = window.getSelection()
+    const box = pages.current
+    if (!box || !selection || selection.isCollapsed || selection.rangeCount === 0) {
+      setSelected(undefined)
+      return
+    }
+    const range = selection.getRangeAt(0)
+    const passages = selectedPassages(box, range)
+    if (passages.length === 0) {
+      setSelected(undefined)
+      return
+    }
+    const area = box.getBoundingClientRect()
+    const place = range.getBoundingClientRect()
+    const above = place.top - area.top - 44
+    setSelected({
+      x: Math.max(8, Math.min(place.left - area.left, area.width - 240)),
+      y: above >= 4 ? above : place.bottom - area.top + 8,
+      passages,
+      highlighted: passages.flatMap((passage) => overlapping(highlights, passage)),
+    })
+  }
+
+  /** Highlight the passage, or take away the highlights it touches. */
+  async function toggleHighlight() {
+    if (!selected || !file) return
+    window.getSelection()?.removeAllRanges()
+    setSelected(undefined)
+    setError(undefined)
+    try {
+      if (selected.highlighted.length > 0) {
+        await Promise.all(selected.highlighted.map((one) => removeHighlight(one.id)))
+        const gone = new Set(selected.highlighted.map((one) => one.id))
+        setHighlights((all) => all.filter((one) => !gone.has(one.id)))
+      } else {
+        const added = await Promise.all(
+          selected.passages.map((passage) => addHighlight(file.id, passage)),
+        )
+        setHighlights((all) => [...all, ...added])
+      }
+    } catch (reason) {
+      setError(messageOf(reason))
+    }
+  }
 
   function go(to: number) {
     if (!file) return
@@ -77,9 +205,9 @@ export function Reader({ resourceId, page = 1, back }: Props) {
     setMenu(undefined)
     if (other === shown) return
     setFile(undefined)
+    setHighlights([])
+    setSelected(undefined)
     setShown(other)
-    setCurrent(1)
-    setTarget({ page: 1, at: Date.now() })
   }
 
   const pdf = file?.kind !== 'markdown'
@@ -187,8 +315,18 @@ export function Reader({ resourceId, page = 1, back }: Props) {
         {menu === 'files' && subject && <Files subject={subject} shown={shown} onRead={read} />}
       </div>
       {error && <Notice>{error}</Notice>}
-      {/* A click in the pages closes the window open under the bar. */}
-      <div className="reader-body" onMouseDown={() => setMenu(undefined)}>
+      {/* A click in the pages closes the window open under the bar; a selection made
+          there opens the menu of the passage. */}
+      <div
+        ref={pages}
+        className="reader-body"
+        onMouseDown={() => setMenu(undefined)}
+        onMouseUp={select}
+        onKeyUp={(event) => {
+          if (event.shiftKey) select()
+        }}
+        onScrollCapture={() => setSelected(undefined)}
+      >
         {file &&
           (pdf ? (
             <Suspense fallback={<p className="hint">Chargement du lecteur…</p>}>
@@ -198,6 +336,7 @@ export function Reader({ resourceId, page = 1, back }: Props) {
                 zoom={zoom}
                 target={target}
                 onPage={setCurrent}
+                onText={onText}
               />
             </Suspense>
           ) : (
@@ -207,8 +346,24 @@ export function Reader({ resourceId, page = 1, back }: Props) {
               zoom={zoom}
               target={target}
               onPage={setCurrent}
+              onText={onText}
             />
           ))}
+        {selected && (
+          <div
+            role="menu"
+            aria-label="Actions sur le passage"
+            className="passage-menu"
+            style={{ left: selected.x, top: selected.y }}
+            onMouseDown={(event) => event.preventDefault()} // the selection stays
+            onMouseUp={(event) => event.stopPropagation()}
+          >
+            <button type="button" role="menuitem" onClick={() => void toggleHighlight()}>
+              <Icon name="highlight" size={16} />
+              {selected.highlighted.length > 0 ? 'Retirer le surlignage' : 'Surligner'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -334,4 +489,13 @@ function Files({ subject, shown, onRead }: FilesProps) {
       ))}
     </div>
   )
+}
+
+/** The page a file opens at: the one asked; else, in free reading, the last one read,
+ *  within the pages asked if any (a chapter opens at its start otherwise). */
+function openingPage(opening: Opening, lastPage: number | null, free: boolean): number {
+  if (opening.page !== undefined) return opening.page
+  const [first, last] = opening.within ?? [1, Number.MAX_SAFE_INTEGER]
+  if (free && lastPage !== null && first <= lastPage && lastPage <= last) return lastPage
+  return first
 }

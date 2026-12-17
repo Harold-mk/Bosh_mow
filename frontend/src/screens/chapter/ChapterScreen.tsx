@@ -91,7 +91,7 @@ export function ChapterScreen() {
           <div className="actions">
             {source && (
               <Link
-                to={`/lecteur/${source.resource_id}?page=${source.first_page}`}
+                to={`/lecteur/${source.resource_id}?from=${source.first_page}&to=${source.last_page}`}
                 className="button secondary"
               >
                 Lire le chapitre

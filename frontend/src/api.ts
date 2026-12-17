@@ -32,6 +32,7 @@ export type Resource = {
   file_name: string
   kind: 'pdf' | 'markdown'
   page_count: number
+  read_at: string | null // the last free reading (R37)
 }
 
 export type Subject = {
@@ -362,6 +363,7 @@ export type ResourceView = {
   file_name: string
   kind: 'pdf' | 'markdown'
   page_count: number // pages of a PDF, sections of a Markdown file
+  last_page: number | null // where free reading left it (R37)
 }
 
 /** A title of the outline of a file; `page` is a PDF page or a Markdown section. */
@@ -369,6 +371,37 @@ export type Heading = { level: number; title: string; page: number }
 
 export function getResource(resourceId: number): Promise<ResourceView> {
   return request('GET', `/resources/${resourceId}`)
+}
+
+/** A passage highlighted on a page, placed in characters of the text of the page as
+ *  the reader shows it (R37). */
+export type Highlight = { id: number; page: number; start: number; stop: number; text: string }
+export type NewHighlight = Omit<Highlight, 'id'>
+
+export function getHighlights(resourceId: number): Promise<Highlight[]> {
+  return request('GET', `/resources/${resourceId}/highlights`)
+}
+
+export function addHighlight(resourceId: number, passage: NewHighlight): Promise<Highlight> {
+  return request('POST', `/resources/${resourceId}/highlights`, passage)
+}
+
+export function removeHighlight(highlightId: number): Promise<void> {
+  return request('DELETE', `/highlights/${highlightId}`)
+}
+
+/** The page being read: free reading opens the file there again (R37). */
+export function savePosition(resourceId: number, page: number): Promise<void> {
+  return request('PUT', `/resources/${resourceId}/position`, { page })
+}
+
+/** A free reading: its time counts in the statistics, never for the day (R26, R37). */
+export function startReading(resourceId: number): Promise<{ id: number }> {
+  return request('POST', '/readings', { resource_id: resourceId })
+}
+
+export function countReading(readingId: number, seconds: number): Promise<void> {
+  return request('PUT', `/readings/${readingId}`, { seconds })
 }
 
 export function getOutline(resourceId: number): Promise<Heading[]> {
@@ -750,6 +783,7 @@ export type StudyDay = {
   day: string // YYYY-MM-DD
   review: number // minutes of daily queue
   notions: number // minutes of new notions
+  reading: number // minutes of free reading (R37)
   successful: boolean
 }
 

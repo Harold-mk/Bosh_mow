@@ -9,13 +9,15 @@ type Mode = 'days' | 'weeks' | 'months'
 type Column = {
   review: number // minutes
   notions: number
+  reading: number // free reading (R37)
   title: string // in the tooltip
   label: string // under the column, often empty
   today: boolean
 }
 
 /** How a view draws its columns, after the Stats mockup: each cell holds some minutes,
- *  the review at the bottom in black, the new notions above it in gray. */
+ *  the review at the bottom in black, the new notions above it in light gray, free
+ *  reading on top in a darker gray. */
 type Shape = {
   name: string
   cell: number // px, a square
@@ -48,9 +50,9 @@ const SHAPES: Record<Mode, Shape> = {
 }
 const MODES: Mode[] = ['days', 'weeks', 'months']
 
-/** Temps d'étude: the minutes of review and of new notions, by day over 4 or 12 weeks,
- *  or by week over 12 months. Hovering a column tells its minutes; the figures can
- *  also be shown in a table, as the gray of the new notions is a light one. */
+/** Temps d'étude: the minutes of review, of new notions and of free reading, by day
+ *  over 4 or 12 weeks, or by week over 12 months. Hovering a column tells its minutes;
+ *  the figures can also be shown in a table, as the grays are close. */
 export function StudyTimeChart({ days, today }: { days: StudyDay[]; today: string }) {
   const [mode, setMode] = useState<Mode>('days')
   const [hovered, setHovered] = useState<number>()
@@ -60,7 +62,7 @@ export function StudyTimeChart({ days, today }: { days: StudyDay[]; today: strin
   const pitch = shape.cell + GAP
   const cells = (minutes: number) =>
     minutes > 0 ? Math.max(1, Math.round(minutes / shape.unit)) : 0
-  const filled = columns.map((column) => cells(column.review + column.notions))
+  const filled = columns.map((column) => cells(total(column)))
   const rows = Math.max(shape.rows, Math.ceil(Math.max(0, ...filled) / shape.wide))
   const height = rows * pitch - GAP
   const columnWidth = shape.wide * pitch - GAP
@@ -68,12 +70,12 @@ export function StudyTimeChart({ days, today }: { days: StudyDay[]; today: strin
   const xOf = (j: number) => j * (columnWidth + shape.block)
   const busiest = filled.indexOf(Math.max(...filled))
   const shown = hovered ?? (filled[busiest] > 0 ? busiest : undefined)
-  const total = columns.reduce((sum, column) => sum + column.review + column.notions, 0)
+  const sum = columns.reduce((minutes, column) => minutes + total(column), 0)
   const rowMinutes = shape.unit * shape.wide
   const per = mode === 'months' ? 'semaine' : 'jour'
   const description =
-    `Temps d'étude par ${per}, révision et nouvelles notions empilées : ` +
-    `${duration(total)} en tout`
+    `Temps d'étude par ${per}, révision, nouvelles notions et lecture empilées : ` +
+    `${duration(sum)} en tout`
   const hours = []
   for (let row = 0; row <= rows; row += shape.step) hours.push(row)
 
@@ -95,7 +97,7 @@ export function StudyTimeChart({ days, today }: { days: StudyDay[]; today: strin
       <div className="study-chart-summary">
         <span className="study-chart-total">
           <span className="hint">{shape.total} :</span>
-          <span className="mono">{duration(total)}</span>
+          <span className="mono">{duration(sum)}</span>
         </span>
         <span className="chart-legend">
           <span>
@@ -105,6 +107,10 @@ export function StudyTimeChart({ days, today }: { days: StudyDay[]; today: strin
           <span>
             <span className="chart-key notions" />
             Nouvelles notions
+          </span>
+          <span>
+            <span className="chart-key reading" />
+            Lecture
           </span>
         </span>
       </div>
@@ -126,8 +132,13 @@ export function StudyTimeChart({ days, today }: { days: StudyDay[]; today: strin
             >
               {columns.map((column, j) => {
                 const review = column.review > 0 ? Math.min(filled[j], cells(column.review)) : 0
+                const notions =
+                  column.notions > 0
+                    ? Math.min(filled[j], review + cells(column.notions))
+                    : review
                 return Array.from({ length: rows * shape.wide }, (_, k) => {
-                  const kind = k < review ? 'review' : k < filled[j] ? 'notions' : 'empty'
+                  const kind =
+                    k < review ? 'review' : k < notions ? 'notions' : k < filled[j] ? 'reading' : 'empty'
                   return (
                     <rect
                       key={`${j}-${k}`}
@@ -245,13 +256,20 @@ function Tooltip({ column, style }: { column: Column; style: CSSProperties }) {
         </span>
         <span className="mono">{duration(column.notions)}</span>
       </div>
+      <div>
+        <span>
+          <span className="chart-key reading" />
+          Lecture
+        </span>
+        <span className="mono">{duration(column.reading)}</span>
+      </div>
     </div>
   )
 }
 
 /** The figures of the chart, for the days or weeks with study time. */
 function Figures({ columns, byWeek }: { columns: Column[]; byWeek: boolean }) {
-  const studied = columns.filter((column) => column.review + column.notions > 0)
+  const studied = columns.filter((column) => total(column) > 0)
   if (studied.length === 0) return <p className="hint">Aucun temps d'étude sur cette période.</p>
   return (
     <table className="study-chart-table">
@@ -260,6 +278,7 @@ function Figures({ columns, byWeek }: { columns: Column[]; byWeek: boolean }) {
           <th scope="col">{byWeek ? 'Semaine' : 'Jour'}</th>
           <th scope="col">Révision</th>
           <th scope="col">Nouvelles notions</th>
+          <th scope="col">Lecture</th>
           <th scope="col">Total</th>
         </tr>
       </thead>
@@ -269,7 +288,8 @@ function Figures({ columns, byWeek }: { columns: Column[]; byWeek: boolean }) {
             <th scope="row">{column.title}</th>
             <td className="mono">{duration(column.review)}</td>
             <td className="mono">{duration(column.notions)}</td>
-            <td className="mono">{duration(column.review + column.notions)}</td>
+            <td className="mono">{duration(column.reading)}</td>
+            <td className="mono">{duration(total(column))}</td>
           </tr>
         ))}
       </tbody>
@@ -281,7 +301,10 @@ function Figures({ columns, byWeek }: { columns: Column[]; byWeek: boolean }) {
  *  Monday, or the last 52 weeks. */
 function columnsOf(mode: Mode, days: StudyDay[], today: string): Column[] {
   const byDay = new Map(days.map((day) => [day.day, day]))
-  const minutes = (iso: string) => byDay.get(iso) ?? { review: 0, notions: 0 }
+  const minutes = (iso: string) => {
+    const day = byDay.get(iso)
+    return { review: day?.review ?? 0, notions: day?.notions ?? 0, reading: day?.reading ?? 0 }
+  }
   const fromMonday = (localDate(today).getDay() + 6) % 7
   const monday = addDays(today, -fromMonday)
   if (mode === 'days') {
@@ -314,14 +337,21 @@ function columnsOf(mode: Mode, days: StudyDay[], today: string): Column[] {
     const start = addDays(monday, -7 * (51 - k))
     let review = 0
     let notions = 0
+    let reading = 0
     for (let day = 0; day < 7; day += 1) {
       const of = minutes(addDays(start, day))
       review += of.review
       notions += of.notions
+      reading += of.reading
     }
     const [dayNumber, month] = dayAndMonth(start)
     const label = k > 0 && month !== previous ? month : ''
     previous = month
-    return { review, notions, title: `Semaine du ${dayNumber} ${month}`, label, today: k === 51 }
+    const title = `Semaine du ${dayNumber} ${month}`
+    return { review, notions, reading, title, label, today: k === 51 }
   })
+}
+
+function total(column: Column): number {
+  return column.review + column.notions + column.reading
 }

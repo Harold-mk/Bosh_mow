@@ -110,6 +110,7 @@ def test_s1_a_subject_is_created_from_its_files_and_the_proposal_of_claude(
         "file_name": "notes.md",
         "kind": "markdown",
         "page_count": 2,
+        "read_at": None,  # never read freely yet (R37)
     }
 
     asked = client.post(f"/api/subjects/{subject_id}/proposal")

@@ -9,6 +9,7 @@ import {
   listChapters,
   messageOf,
   type DescriptionCount,
+  type Resource,
   type Subject,
   type SubjectFigures,
 } from '../../api.ts'
@@ -79,7 +80,18 @@ export function SubjectScreen() {
 
   return (
     <>
-      <PageHeader parents={PARENTS} title={subject.name} />
+      <PageHeader
+        parents={PARENTS}
+        title={subject.name}
+        action={
+          lastRead(subject) && (
+            <Link to={`/lecteur/${lastRead(subject)?.id}`} className="button secondary">
+              <Icon name="course" size={16} />
+              Lire le cours
+            </Link>
+          )
+        }
+      />
       <div className={figures ? 'key-figures fill' : 'key-figures'}>
         {figures && (
           <KeyFigure
@@ -286,4 +298,11 @@ function describedText({ to_describe, described }: DescriptionCount): string {
   const done = described < 2 ? 'décrite' : 'décrites'
   if (described === to_describe) return `${count(to_describe, 'page')} de schémas ${done}`
   return `${count(described, 'page')} de schémas ${done} sur ${to_describe}`
+}
+
+/** The file read last, or the first one: free reading goes on where it stopped (R37). */
+function lastRead(subject: Subject): Resource | undefined {
+  const read = subject.resources.filter((resource) => resource.read_at !== null)
+  read.sort((a, b) => (b.read_at ?? '').localeCompare(a.read_at ?? ''))
+  return read[0] ?? subject.resources[0]
 }
