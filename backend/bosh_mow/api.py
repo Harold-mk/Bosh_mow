@@ -82,6 +82,17 @@ from bosh_mow.stats.figures import (
     subject_figures,
 )
 from bosh_mow.stats.repository import subject_exists
+from bosh_mow.study.assistant import (
+    Conversation,
+    Explainer,
+    add_to_queue,
+    answer_in_background,
+    answer_verification,
+    ask_assistant,
+    get_conversation,
+    grade_verification_in_background,
+    open_conversation,
+)
 from bosh_mow.study.claims import ClaimState, claim_state, make_claim
 from bosh_mow.study.gradings import (
     Grader,
@@ -164,14 +175,17 @@ def create_app(
     folder: DataFolder,
     grade: Grader | None = None,
     schedule: Callable[[Settings], None] | None = None,
+    explain: Explainer | None = None,
 ) -> FastAPI:
     """The API, working on the data in `folder`; `grade` grades the open answers at
     once (T6), and without it they cannot be sent; `schedule` asks Windows for the
-    reminder of the plan (R25), and without it nothing is asked."""
+    reminder of the plan (R25), and without it nothing is asked; `explain` answers the
+    requests to the assistant of the reader (T10), and without it none is answered."""
     app = FastAPI(title="Bosh mow", version=__version__)
     app.state.folder = folder
     app.state.grade = grade
     app.state.schedule = schedule
+    app.state.explain = explain
     app.include_router(router)
     app.add_exception_handler(ValueError, _broken_rule)
     return app
@@ -789,6 +803,110 @@ def drop_written_question(user_question_id: int, db: Database) -> None:
     """Drop a question written by the student, until it is added to the reviews."""
     _user_question(db, user_question_id)
     remove_user_question(db, user_question_id)
+
+
+# The assistant of the reader (T10, R30-R35)
+
+
+@dataclass(frozen=True)
+class PassageSelected:
+    """A passage selected in the reader, to explain."""
+
+    page: int
+    passage: str
+
+
+@dataclass(frozen=True)
+class Requested:
+    """A request to the assistant: a quick action, or the student's own question."""
+
+    action: str  # explain, why, example, step_by_step, code, develop or free
+    question: str | None = None  # for free
+
+
+@dataclass(frozen=True)
+class ExchangeStarted:
+    id: int
+
+
+@dataclass(frozen=True)
+class VerificationAnswered:
+    answer_text: str
+
+
+@router.post("/resources/{resource_id}/conversations", status_code=201)
+def open_assistant(
+    resource_id: int, selected: PassageSelected, db: Database
+) -> Conversation:
+    """Open the assistant on a passage (R30), tied to the notion of its page (R35)."""
+    _resource(db, resource_id)
+    passage = Passage(resource_id, selected.page, selected.passage)
+    return _conversation(db, open_conversation(db, passage))
+
+
+@router.get("/conversations/{conversation_id}")
+def conversation(conversation_id: int, db: Database) -> Conversation:
+    """A conversation and where its exchanges stand: the interface asks until the
+    assistant has answered."""
+    return _conversation(db, conversation_id)
+
+
+@router.post("/conversations/{conversation_id}/exchanges", status_code=202)
+def ask_the_assistant(
+    conversation_id: int,
+    requested: Requested,
+    db: Database,
+    folder: Folder,
+    request: Request,
+) -> ExchangeStarted:
+    """Ask the assistant, which answers at once, Claude or the local model (T10)."""
+    explain: Explainer | None = request.app.state.explain
+    if explain is None:
+        raise HTTPException(503, "L'assistant n'est pas disponible.")
+    _conversation(db, conversation_id)
+    exchange_id = ask_assistant(
+        db, conversation_id, requested.action, requested.question
+    )
+    answer_in_background(folder.database, exchange_id, explain)
+    return ExchangeStarted(exchange_id)
+
+
+@router.post("/exchanges/{exchange_id}/verification", status_code=202)
+def answer_the_verification(
+    exchange_id: int,
+    answered: VerificationAnswered,
+    db: Database,
+    folder: Folder,
+    request: Request,
+) -> None:
+    """Answer the question of verification of an exchange (R32): it is graded at once,
+    like an open answer (T6)."""
+    grade: Grader | None = request.app.state.grade
+    if grade is None:
+        raise HTTPException(503, "La correction par Claude n'est pas disponible.")
+    try:
+        answer_verification(db, exchange_id, answered.answer_text)
+    except LookupError as error:
+        raise HTTPException(404, "Cet échange n'existe pas.") from error
+    grade_verification_in_background(folder.database, exchange_id, grade)
+
+
+@router.post("/exchanges/{exchange_id}/add", status_code=201)
+def add_exchange_to_queue(exchange_id: int, db: Database) -> UserQuestion:
+    """« Ajouter à ma file »: the question of verification, to review in « Créées par
+    toi » before it enters the reviews (R35)."""
+    try:
+        user_question_id = add_to_queue(db, exchange_id)
+    except LookupError as error:
+        raise HTTPException(404, "Cet échange n'existe pas.") from error
+    return _user_question(db, user_question_id)
+
+
+def _conversation(db: sqlite3.Connection, conversation_id: int) -> Conversation:
+    found = get_conversation(db, conversation_id)
+    if found is None:
+        raise HTTPException(404, "Cette conversation n'existe pas.")
+    return found
 
 
 @router.post("/sessions/{session_id}/gradings", status_code=202)

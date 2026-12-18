@@ -6,7 +6,8 @@ answer, criteria and frequent errors, and a clearer wording when the question is
 ambiguous. The question stays as written; the student reviews the completion, and only
 then does the question enter the reviews: a wrong expected answer would make every
 grading wrong. While Claude is away, the question waits as a draft, which the student
-may also complete alone.
+may also complete alone. The question of verification of the assistant (T10) comes the
+same way, taken as it is, to review before it enters the reviews (R35).
 """
 
 import sqlite3
@@ -18,7 +19,7 @@ from typing import Any
 from fsrs import Card
 
 from bosh_mow.ai.gateway import Gateway
-from bosh_mow.ai.schemas import T4Answer
+from bosh_mow.ai.schemas import T4Answer, T10Answer
 from bosh_mow.ai.tasks import Handler, add_task, latest_task_with, retry_now
 from bosh_mow.content.preparation import chapter_objectives, page_texts
 from bosh_mow.content.repository import (
@@ -101,7 +102,7 @@ def from_passage(
 ) -> int:
     """Write a question on a passage of the reader; Claude completes it in the
     background, on the notion whose pages hold the passage (R35). Return its id."""
-    notions = _notions_at(connection, passage.resource_id, passage.page)
+    notions = notions_at(connection, passage.resource_id, passage.page)
     _check_statement(statement)
     if not notions:
         raise ValueError(
@@ -123,6 +124,34 @@ def from_chapter(
             " créer une question une fois le chapitre préparé."
         )
     return _add(connection, chapter_id, statement, None)
+
+
+def from_exchange(
+    connection: sqlite3.Connection,
+    chapter_id: int,
+    statement: str,
+    passage: Passage,
+    exchange_id: int,
+) -> int:
+    """Take the question of verification of an exchange with the assistant (T10) as
+    a question written by the student: ready to review, with the expected answer and
+    the criteria of the assistant, without asking Claude again. Return its id."""
+    _check_statement(statement)
+    with connection:
+        user_question_id = connection.execute(
+            "INSERT INTO user_question (chapter_id, statement, resource_id, page,"
+            " passage, exchange_id) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                chapter_id,
+                statement.strip(),
+                passage.resource_id,
+                passage.page,
+                passage.text.strip(),
+                exchange_id,
+            ),
+        ).lastrowid
+    assert user_question_id is not None
+    return user_question_id
 
 
 def get_user_question(
@@ -366,7 +395,7 @@ def remove_user_question(connection: sqlite3.Connection, user_question_id: int) 
 
 _SELECT = (
     "SELECT u.id, u.chapter_id, c.number, u.statement, u.resource_id, u.page,"
-    " u.passage, u.question_id FROM user_question u"
+    " u.passage, u.question_id, u.exchange_id FROM user_question u"
     " JOIN chapter c ON c.id = u.chapter_id"
 )
 
@@ -375,10 +404,14 @@ def _user_question(
     connection: sqlite3.Connection, row: tuple[Any, ...]
 ) -> UserQuestion:
     question_id: int | None = row[7]
+    exchange_id: int | None = row[8]
     task = latest_task_with(connection, TASK, "user_question_id", row[0])
     proposal = None
     if question_id is not None:
         status = "added"
+    elif exchange_id is not None:  # from the assistant (T10): never asked to Claude
+        status = "ready"
+        proposal = _assistant_proposal(connection, exchange_id, row[5])
     elif task is None or task.status in ("pending", "running"):
         status = "waiting"
     elif task.status == "done":
@@ -417,6 +450,37 @@ def _proposal(
         answer.frequent_errors,
         answer.reformulation,
         answer.out_of_course,
+    )
+
+
+def _assistant_proposal(
+    connection: sqlite3.Connection, exchange_id: int, page: int
+) -> Proposal | None:
+    """The question of verification of the assistant as the student reviews it: on
+    the notion of its passage, at the page of the passage."""
+    row = connection.execute(
+        "SELECT e.reply, n.id, n.title FROM exchange e"
+        " JOIN conversation c ON c.id = e.conversation_id"
+        " JOIN notion n ON n.id = c.notion_id WHERE e.id = ?",
+        (exchange_id,),
+    ).fetchone()
+    if row is None:
+        return None  # the notions were cut again
+    reply = T10Answer.model_validate_json(row[0])
+    check = reply.verification
+    return Proposal(
+        row[1],
+        row[2],
+        "concept",
+        "explain",
+        2,
+        page,
+        page,
+        check.expected_answer,
+        check.criteria,
+        [],
+        None,
+        reply.out_of_book is not None,
     )
 
 
@@ -461,11 +525,11 @@ def _candidates(connection: sqlite3.Connection, question: UserQuestion) -> list[
     """The notions a question may be about: those whose pages hold its passage, or
     those of its chapter."""
     if question.resource_id is not None and question.page is not None:
-        return _notions_at(connection, question.resource_id, question.page)
+        return notions_at(connection, question.resource_id, question.page)
     return get_notions(connection, question.chapter_id)
 
 
-def _notions_at(
+def notions_at(
     connection: sqlite3.Connection, resource_id: int, page: int
 ) -> list[Notion]:
     """The notions whose pages hold a page of a file, in the order of the course."""

@@ -27,12 +27,13 @@ from bosh_mow.db.migrate import apply_migrations
 from bosh_mow.exams import contests, marking, planning
 from bosh_mow.grading.open_answers import grade_open, grade_with_fallback
 from bosh_mow.paths import default_data_folder
-from bosh_mow.study import claims, gradings
+from bosh_mow.study import assistant, claims, gradings
 from bosh_mow.subjects import descriptions, proposal
 
 HOST = "127.0.0.1"
-# Seconds: an open answer is graded in about 6 (T6); a call that hangs fails sooner
-# than a background task, and the grading then waits for Claude.
+# Seconds: an open answer is graded in about 6 (T6), a passage explained in about 15
+# (T10); a call that hangs fails sooner than a background task, and the local model
+# answers instead, or the grading waits for Claude.
 GRADING_TIMEOUT = 60
 # In --dev mode the window shows the Vite dev server, which forwards /api to this
 # fixed port (see frontend/vite.config.ts).
@@ -86,15 +87,18 @@ def main() -> None:
     with closing(connect(folder.database)) as connection:
         apply_migrations(connection)
         gradings.resume_gradings(connection)  # those cut by the end of the app
+        assistant.end_unanswered(connection)  # the student asks again
         preparation.request_missing_exercises(connection)  # notions prepared before T3
         planning.catch_up(connection, date.today(), datetime.now(UTC))  # T7, T8
     # An open answer is graded at once by Claude, or by the local model when Claude
     # cannot (D6); Claude alone checks those gradings later, and judges the claims.
+    # The assistant of the reader answers the same way (T10).
     claude = Gateway(ClaudeEngine(timeout_seconds=GRADING_TIMEOUT), folder.ai_log)
     local = Gateway(OllamaEngine(), folder.ai_log)
     grade = grade_with_fallback(claude, local)
     check = partial(grade_open, claude)
-    api = create_app(folder, grade, reminder.schedule)
+    explain = assistant.explain_with_fallback(claude, local)
+    api = create_app(folder, grade, reminder.schedule, explain)
 
     if dev:
         port, url = DEV_API_PORT, DEV_FRONTEND_URL

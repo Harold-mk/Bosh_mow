@@ -121,6 +121,25 @@ class T4Answer(BaseModel):
     out_of_course: bool  # "hors_cours": the answer is not in the document
 
 
+class T10Verification(BaseModel):
+    """The question that checks an explanation got through (R32), graded like an open
+    answer (T6)."""
+
+    statement: str  # in French
+    expected_answer: str
+    criteria: list[str]  # 2 to 4, what a right answer says
+
+
+class T10Answer(BaseModel):
+    """T10: the assistant's explanation of a passage, in French, then exactly one
+    question of verification on it (R31, R32)."""
+
+    explanation: str  # Markdown, formulas in LaTeX, code in blocks (R30)
+    pages: list[int]  # the pages of the document it relies on (R33)
+    out_of_book: str | None  # "hors_livre": what goes beyond the document (R33)
+    verification: T10Verification
+
+
 class T7Question(T2Question):
     """A question of an evaluation (T7): the format of T2, on one of the notions given,
     with the objectives it evaluates. Never a pretest: its role is not asked."""
