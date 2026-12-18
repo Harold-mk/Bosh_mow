@@ -134,6 +134,12 @@
   flex-wrap: wrap;
 }
 
+.section-head-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* "Créer une question", then the review of a question written: a gray box whose
    fields are white. */
 .question-form,

@@ -24,6 +24,7 @@ import { Notice } from '../../components/Notice.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { Segmented } from '../../components/Segmented.tsx'
 import { count, pagesOf } from '../../format.ts'
+import { OriginalToggle, useFrench } from '../../french.tsx'
 import './ChapterScreen.css'
 import { NotionsProposal } from './NotionsProposal.tsx'
 import { QuestionForm, WrittenList } from './WrittenQuestions.tsx'
@@ -161,6 +162,11 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
     exercises.length > 0 || notions.some((notion) => notion.exercise_writing !== null)
   const several = new Set(notions.map((notion) => notion.resource_id)).size > 1
   const added = written.filter((one) => one.status === 'added').length
+  // The French of the questions and exercises (T9); none for the student's own (T4).
+  const shown = useFrench([
+    ...questions.flatMap(({ question }) => (question.written ? [] : [question.statement])),
+    ...exercises.map(({ exercise }) => exercise.statement),
+  ])
 
   useEffect(() => {
     getUserQuestions(subjectId, chapter.number).then(setWritten, (reason: unknown) =>
@@ -278,12 +284,15 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
       <section className="card chapter-section">
         <div className="section-head">
           <h2>Questions du chapitre</h2>
-          {!writing && (
-            <button type="button" className="button ghost" onClick={() => setWriting(true)}>
-              <Icon name="plus" size={16} />
-              Créer une question
-            </button>
-          )}
+          <span className="section-head-end">
+            {tab !== 'mine' && <OriginalToggle shown={shown} />}
+            {!writing && (
+              <button type="button" className="button ghost" onClick={() => setWriting(true)}>
+                <Icon name="plus" size={16} />
+                Créer une question
+              </button>
+            )}
+          </span>
         </div>
         <Segmented
           label="Filtrer les questions"
@@ -321,8 +330,11 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
               {(tab === 'due' ? due : questions).map(({ question, notion }) => (
                 <li key={question.id} className={question.reported ? 'reported' : undefined}>
                   <span className="question-text">
-                    <span lang={question.written ? undefined : 'en'}>
-                      {question.statement}
+                    <span
+                      lang={question.written ? undefined : shown.lang(question.statement)}
+                      className={shown.waiting(question.statement) ? 'translating' : undefined}
+                    >
+                      {shown.text(question.statement)}
                     </span>
                     <span className="chips">
                       <span className="chip">
@@ -352,7 +364,10 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
       </section>
       {exercises.length > 0 && (
         <section className="card chapter-section">
-          <h2>Exercices du chapitre</h2>
+          <div className="section-head">
+            <h2>Exercices du chapitre</h2>
+            <OriginalToggle shown={shown} />
+          </div>
           <p className="hint">
             Après le test de chaque notion : un exemple résolu à lire, un problème à compléter,
             puis des problèmes à résoudre seul, qui reviennent ensuite en révision. Signale
@@ -362,7 +377,12 @@ function ChapterNotions({ subjectId, chapter, files, onChange }: Props) {
             {exercises.map(({ exercise, notion }) => (
               <li key={exercise.id} className={exercise.reported ? 'reported' : undefined}>
                 <span className="question-text">
-                  <span lang="en">{exercise.statement}</span>
+                  <span
+                    lang={shown.lang(exercise.statement)}
+                    className={shown.waiting(exercise.statement) ? 'translating' : undefined}
+                  >
+                    {shown.text(exercise.statement)}
+                  </span>
                   <span className="chips">
                     <span className="chip">
                       Notion {chapter.number}.{notion.number}

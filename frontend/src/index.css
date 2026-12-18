@@ -168,6 +168,36 @@ a:hover {
   white-space: nowrap;
 }
 
+/* « Voir l'original »: the English of a text translated by the local model (T9), then
+   its French again. */
+.original-toggle {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: 500 12px var(--font-text);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.original-toggle:hover {
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+/* Texts wait a few milliseconds for their French, rather than flash in English. */
+.translating {
+  visibility: hidden;
+}
+
 /* Key figures, side by side, each as wide as the others. */
 .key-figures {
   display: grid;

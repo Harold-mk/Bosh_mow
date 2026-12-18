@@ -17,6 +17,7 @@ import {
 } from '../../api.ts'
 import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
+import { French, OriginalToggle, useFrench, useShown } from '../../french.tsx'
 import { setFullscreen } from '../../fullscreen.ts'
 import { AwayCheck } from '../session/AwayCheck.tsx'
 import { Bilan, type Sitting } from '../session/Bilan.tsx'
@@ -548,21 +549,41 @@ type ReadingProps = {
  *  minutes. The pages are shown as their text; the reader shows them as they are,
  *  until the time is up: then the answers are looked for from memory. */
 function Reading({ pretested, pages, hidden, busy, onDone, onOpen }: ReadingProps) {
+  // The French of the pretests and of their options (T9).
+  const shown = useFrench(
+    pretested.flatMap(({ question }) => [
+      question.statement,
+      ...question.options.map((option) => option.text),
+    ]),
+  )
   return (
     <>
       <span className="label">Lecture guidée · 10 minutes au plus</span>
       {pretested.length > 0 && (
-        <div className="reading-goals">
-          <span className="label">Cherche les réponses à tes questions du prétest</span>
-          <ul>
-            {pretested.map(({ question, answered }) => (
-              <li key={question.id}>
-                <span lang="en">{question.statement}</span>
-                <PretestCheck question={question} answered={answered} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <French.Provider value={shown}>
+          <div
+            className={
+              shown.waiting(...pretested.map(({ question }) => question.statement))
+                ? 'reading-goals translating'
+                : 'reading-goals'
+            }
+          >
+            <div className="reading-goals-head">
+              <span className="label">Cherche les réponses à tes questions du prétest</span>
+              <OriginalToggle shown={shown} />
+            </div>
+            <ul>
+              {pretested.map(({ question, answered }) => (
+                <li key={question.id}>
+                  <span lang={shown.lang(question.statement)}>
+                    {shown.text(question.statement)}
+                  </span>
+                  <PretestCheck question={question} answered={answered} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </French.Provider>
       )}
       {/* Only the pages scroll: what to look for and the way on stay in view. */}
       <div className="reading-pages">
@@ -604,6 +625,7 @@ function Reading({ pretested, pages, hidden, busy, onDone, onOpen }: ReadingProp
 
 /** The correction of a pretest, folded: to look at once the answer is found. */
 function PretestCheck({ question, answered }: Pretested) {
+  const shown = useShown()
   const { chosen, correction } = answered
   if (!correction) return null // a pretest is an MCQ, graded at once
   const right = question.options.find((option) => option.number === correction.correct_option)
@@ -615,7 +637,8 @@ function PretestCheck({ question, answered }: Pretested) {
   return (
     <details className="detail">
       <summary>Vérifier</summary>
-      {verdict} Bonne réponse : <span lang="en">{right?.text}</span>.{' '}
+      {verdict} Bonne réponse :{' '}
+      <span lang={shown.lang(right?.text ?? '')}>{shown.text(right?.text ?? '')}</span>.{' '}
       {correction.explanations[(correction.correct_option ?? 0) - 1]}
     </details>
   )

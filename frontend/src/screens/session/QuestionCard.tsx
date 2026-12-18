@@ -14,6 +14,7 @@ import {
 } from '../../api.ts'
 import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
+import { French, OriginalToggle, useFrench, useShown } from '../../french.tsx'
 import { notForShortcuts } from '../../study.ts'
 
 /** A question on screen, with the label of its place in the queue. */
@@ -208,6 +209,18 @@ export function QuestionCard({
   const given = written ? text.trim() !== '' : chosen !== undefined
   const ready = given && confidence !== undefined && !sending
   const { grading, late, canGoOn } = useGrading(answered, sent?.at, onGraded)
+  // The French of its texts shown so far (T9); none for a question in the student's
+  // own words (T4).
+  const shown = useFrench(
+    [
+      question.statement,
+      ...question.options.map((option) => option.text),
+      grading?.expected_answer,
+      ...(grading?.criteria ?? []).map((result) => result.criterion),
+      open ? answered?.correction?.expected : undefined,
+    ],
+    !question.written,
+  )
 
   /** Send an open answer to Claude at once; its grading, or nothing if it failed. */
   async function send(): Promise<number | undefined> {
@@ -276,25 +289,28 @@ export function QuestionCard({
       ? grading.correct
       : null
   return (
-    <>
+    <French.Provider value={shown}>
       <div className="question-head">
         <span className="label">{asked.label}</span>
-        {answered &&
-          reveal &&
-          verdict !== null &&
-          (verdict ? (
-            <span className="badge correct">
-              <Icon name="check" size={14} />
-              Juste
-            </span>
-          ) : (
-            <span className="badge review">
-              <Icon name="redo" size={14} />À revoir
-            </span>
-          ))}
+        <span className="question-head-end">
+          <OriginalToggle shown={shown} />
+          {answered &&
+            reveal &&
+            verdict !== null &&
+            (verdict ? (
+              <span className="badge correct">
+                <Icon name="check" size={14} />
+                Juste
+              </span>
+            ) : (
+              <span className="badge review">
+                <Icon name="redo" size={14} />À revoir
+              </span>
+            ))}
+        </span>
       </div>
-      <div className="statement">
-        <h1 lang={langOf(question)}>{question.statement}</h1>
+      <div className={shown.waiting(question.statement) ? 'statement translating' : 'statement'}>
+        <h1 lang={shown.lang(question.statement)}>{shown.text(question.statement)}</h1>
         <span className="label">{note ?? noteOf(question)}</span>
       </div>
       {problem && <Notice>{problem}</Notice>}
@@ -385,7 +401,11 @@ export function QuestionCard({
               </span>
             </div>
           ) : (
-            <div role="radiogroup" aria-label="Propositions" className="options">
+            <div
+              role="radiogroup"
+              aria-label="Propositions"
+              className={shown.waiting(question.statement) ? 'options translating' : 'options'}
+            >
               {question.options.map((option, index) => (
                 <button
                   key={option.number}
@@ -396,7 +416,7 @@ export function QuestionCard({
                   onClick={() => setChosen(option.number)}
                 >
                   <span className="option-key">{LETTERS[index]}</span>
-                  <span lang="en">{option.text}</span>
+                  <span lang={shown.lang(option.text)}>{shown.text(option.text)}</span>
                 </button>
               ))}
             </div>
@@ -452,7 +472,7 @@ export function QuestionCard({
           </div>
         </>
       )}
-    </>
+    </French.Provider>
   )
 }
 
@@ -489,6 +509,7 @@ function Corrected({
     answered,
     onClaimed,
   )
+  const shown = useShown()
 
   if (grading?.status === 'pending' && !late) {
     return (
@@ -519,12 +540,14 @@ function Corrected({
           une fois corrigé : prends le temps de lire l'explication.
         </p>
       )}
-      {grading && <ClaudeGrading grading={grading} lang={langOf(question)} />}
+      {grading && <ClaudeGrading grading={grading} />}
       {correction && question.format !== 'mcq' && (
         <div className="correction">
           <span className="label">Correction</span>
           {question.format === 'open' ? (
-            <span lang={langOf(question)}>{correction.expected}</span>
+            <span lang={shown.lang(correction.expected ?? '')}>
+              {shown.text(correction.expected ?? '')}
+            </span>
           ) : (
             <span>
               Réponse attendue : <strong>{correction.expected}</strong>
@@ -569,6 +592,7 @@ function Options({
   chosen: number | null
   correction: Correction
 }) {
+  const shown = useShown()
   return (
     <div className="options">
       {question.options.map((option, index) => {
@@ -581,8 +605,8 @@ function Options({
           >
             <span className="option-key">{LETTERS[index]}</span>
             <span className="option-body">
-              <span className="option-text" lang="en">
-                {option.text}
+              <span className="option-text" lang={shown.lang(option.text)}>
+                {shown.text(option.text)}
               </span>
               {(right || wrong) && (
                 <span className="option-explanation">
@@ -599,8 +623,9 @@ function Options({
 }
 
 /** What Claude says of an open answer (T6): each criterion met or not, with its
- *  sentence, the comment, then the model answer, in the language of the question. */
-function ClaudeGrading({ grading, lang }: { grading: GradingState; lang?: string }) {
+ *  sentence, the comment, then the model answer, in French once translated (T9). */
+function ClaudeGrading({ grading }: { grading: GradingState }) {
+  const shown = useShown()
   const by = grading.provisional ? 'le modèle local' : 'Claude'
   return (
     <>
@@ -610,12 +635,13 @@ function ClaudeGrading({ grading, lang }: { grading: GradingState; lang?: string
           criteria={grading.criteria}
           comment={grading.comment}
           title={`Critères vérifiés par ${by}`}
-          lang={lang}
         />
       )}
       <div className="correction">
         <span className="label">Correction</span>
-        <span lang={lang}>{grading.expected_answer}</span>
+        <span lang={shown.lang(grading.expected_answer)}>
+          {shown.text(grading.expected_answer)}
+        </span>
       </div>
     </>
   )
@@ -650,20 +676,20 @@ export function GradingNotes({ grading }: { grading: GradingState }) {
 
 /** The criteria of a grading, met or not, each with Claude's sentence, then its
  *  comment; `summary` above them, such as the points of an exercise. The criteria are
- *  in English (R5), unless the student wrote the question (T4). */
+ *  in English (R5), shown in French once translated (T9), unless the student wrote the
+ *  question (T4). */
 export function CriteriaChecked({
   criteria,
   comment,
   title,
   summary,
-  lang = 'en',
 }: {
   criteria: CriterionResult[]
   comment: string | null
   title: string
   summary?: string
-  lang?: string
 }) {
+  const shown = useShown()
   return (
     <div className="criteria">
       <span className="label">{title}</span>
@@ -678,7 +704,7 @@ export function CriteriaChecked({
               <span className="visually-hidden">
                 {result.met ? 'Rempli : ' : 'Non rempli : '}
               </span>
-              <span lang={lang}>{result.criterion}</span>
+              <span lang={shown.lang(result.criterion)}>{shown.text(result.criterion)}</span>
               <span className="criterion-comment">{result.comment}</span>
             </span>
           </li>
@@ -687,10 +713,4 @@ export function CriteriaChecked({
       {comment && <p className="claude-comment">{comment}</p>}
     </div>
   )
-}
-
-/** The language of a question: English (R5), or none said when the student wrote it
- *  in their own words (T4). */
-function langOf(question: QuestionToAsk): string | undefined {
-  return question.written ? undefined : 'en'
 }

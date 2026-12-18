@@ -109,6 +109,13 @@
   gap: 8px;
 }
 
+/* On the right of the head: « Voir l'original » (T9), then the verdict. */
+.question-head-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .badge {
   height: 26px;
   padding: 0 10px 0 8px;
@@ -544,6 +551,13 @@ button.option:hover:not([aria-checked='true']) {
 .recap {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.recap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 

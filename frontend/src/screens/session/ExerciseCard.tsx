@@ -8,6 +8,7 @@ import {
 } from '../../api.ts'
 import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
+import { French, OriginalToggle, useFrench, useShown } from '../../french.tsx'
 import { notForShortcuts } from '../../study.ts'
 import {
   type Answered,
@@ -79,6 +80,16 @@ export function ExerciseCard({
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
   const { grading, late, canGoOn } = useGrading(answered, sent, onGraded)
+  // The French of its texts shown so far (T9).
+  const shown = useFrench([
+    exercise?.topic,
+    question.statement,
+    exercise?.worked_example?.statement,
+    ...(exercise?.worked_example?.steps ?? []),
+    ...(exercise?.given ?? []),
+    ...(answered?.correction?.solution ?? grading?.solution ?? []),
+    ...(grading?.criteria ?? []).map((result) => result.criterion),
+  ])
   const worked = exercise?.kind === 'worked'
   const value = question.format === 'value'
   const ready = text.trim() !== '' && !sending && !busy
@@ -130,33 +141,39 @@ export function ExerciseCard({
       ? grading.correct
       : null
   return (
-    <>
+    <French.Provider value={shown}>
       <div className="question-head">
-        <span className="label">
-          Exercice · <span lang="en">{exercise.topic}</span>
+        <span className={shown.waiting(question.statement) ? 'label translating' : 'label'}>
+          Exercice · <span lang={shown.lang(exercise.topic)}>{shown.text(exercise.topic)}</span>
         </span>
-        {verdict !== null &&
-          (verdict ? (
-            <span className="badge correct">
-              <Icon name="check" size={14} />
-              Juste
-            </span>
-          ) : (
-            <span className="badge review">
-              <Icon name="redo" size={14} />À revoir
-            </span>
-          ))}
+        <span className="question-head-end">
+          <OriginalToggle shown={shown} />
+          {verdict !== null &&
+            (verdict ? (
+              <span className="badge correct">
+                <Icon name="check" size={14} />
+                Juste
+              </span>
+            ) : (
+              <span className="badge review">
+                <Icon name="redo" size={14} />À revoir
+              </span>
+            ))}
+        </span>
       </div>
       {tabs && tabs.length > 1 && <ExerciseTabs tabs={tabs} current={question.id} />}
-      <div className="statement">
-        <h1 lang="en">{question.statement}</h1>
+      <div className={shown.waiting(question.statement) ? 'statement translating' : 'statement'}>
+        <h1 lang={shown.lang(question.statement)}>{shown.text(question.statement)}</h1>
         <p className="exercise-intro">{introOf(exercise, value, tabs !== undefined)}</p>
       </div>
       {exercise.worked_example && !answered && (
         <details className="worked-example">
           <summary>Revoir l'exemple résolu</summary>
-          <p className="worked-example-statement" lang="en">
-            {exercise.worked_example.statement}
+          <p
+            className="worked-example-statement"
+            lang={shown.lang(exercise.worked_example.statement)}
+          >
+            {shown.text(exercise.worked_example.statement)}
           </p>
           <Steps steps={exercise.worked_example.steps} />
         </details>
@@ -199,7 +216,7 @@ export function ExerciseCard({
           )}
         </div>
       )}
-    </>
+    </French.Provider>
   )
 }
 
@@ -392,14 +409,15 @@ function pointsOf(grading: GradingState, given: number): string | undefined {
   return droppedAt === null ? earned : `${earned} · tu as décroché à l'étape ${given + droppedAt}`
 }
 
-/** The steps of a solution, numbered. */
+/** The steps of a solution, numbered, in French once translated (T9). */
 export function Steps({ steps }: { steps: string[] }) {
+  const shown = useShown()
   return (
     <ol className="exercise-steps">
       {steps.map((step, index) => (
         <li key={index}>
           <span className="mono">{index + 1}</span>
-          <span lang="en">{step}</span>
+          <span lang={shown.lang(step)}>{shown.text(step)}</span>
         </li>
       ))}
     </ol>

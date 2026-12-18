@@ -7,6 +7,7 @@ import {
   type QuestionToAsk,
 } from '../../api.ts'
 import { count } from '../../format.ts'
+import { OriginalToggle, useFrench } from '../../french.tsx'
 import type { Answered } from './QuestionCard.tsx'
 
 /** An answer of the session, as the review at its end shows it. */
@@ -132,6 +133,15 @@ export function Review({ results }: { results: Result[] }) {
     }
   }, [followed])
 
+  // The French of the questions (T9); none for those in the student's own words (T4).
+  const shown = useFrench(
+    results.flatMap((result) => (result.question.written ? [] : [result.question.statement])),
+  )
+  const statement = (question: QuestionToAsk) => (
+    <span lang={question.written ? undefined : shown.lang(question.statement)}>
+      {shown.text(question.statement)}
+    </span>
+  )
   const lines = results.map((result) =>
     lineOf(
       result,
@@ -146,14 +156,23 @@ export function Review({ results }: { results: Result[] }) {
   if (wrong.length === 0 && after.length === 0) return null
 
   return (
-    <div className="recap">
+    <div
+      className={
+        shown.waiting(...results.map((result) => result.question.statement))
+          ? 'recap translating'
+          : 'recap'
+      }
+    >
       {wrong.length > 0 && (
         <>
-          <span className="label">À revoir · {count(wrong.length, 'question')}</span>
+          <div className="recap-head">
+            <span className="label">À revoir · {count(wrong.length, 'question')}</span>
+            <OriginalToggle shown={shown} />
+          </div>
           <ul className="recap-list">
             {wrong.map((line, index) => (
               <li key={index}>
-                <span lang="en">{line.question.statement}</span>
+                {statement(line.question)}
                 {line.priority && (
                   <span className="recap-note sure">
                     Erreur faite en étant sûr : à relire en premier.
@@ -167,11 +186,14 @@ export function Review({ results }: { results: Result[] }) {
       )}
       {after.length > 0 && (
         <>
-          <span className="label">Corrections arrivées après coup</span>
+          <div className="recap-head">
+            <span className="label">Corrections arrivées après coup</span>
+            {wrong.length === 0 && <OriginalToggle shown={shown} />}
+          </div>
           <ul className="recap-list">
             {after.map((line, index) => (
               <li key={index}>
-                <span lang="en">{line.question.statement}</span>
+                {statement(line.question)}
                 {line.note && <span className="recap-note">{line.note}</span>}
               </li>
             ))}

@@ -13,6 +13,7 @@ import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { evaluationTitle } from '../../evaluations.ts'
 import { count, duration } from '../../format.ts'
+import { French, OriginalToggle, useFrench, useShown } from '../../french.tsx'
 import { notForShortcuts } from '../../study.ts'
 import { Chrono } from '../session/Chrono.tsx'
 import { FocusHeader } from '../session/FocusHeader.tsx'
@@ -153,6 +154,15 @@ export function Taking({ exam, onHandedIn }: Props) {
   }
 
   const question = questions[index]
+  // The French of the whole evaluation (T9), looked for once: moving waits for nothing.
+  const shown = useFrench(
+    questions.flatMap((one) => [
+      one.statement,
+      one.case,
+      one.data,
+      ...one.options.map((option) => option.text),
+    ]),
+  )
   const draft = drafts[question.id]
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (notForShortcuts(event) || busy) return
@@ -194,118 +204,133 @@ export function Taking({ exam, onHandedIn }: Props) {
         }
       />
       <main className="focus-main">
-        <section className="card session-card" aria-label="Question">
-          {problem && <Notice>{problem}</Notice>}
-          <div className="question-head">
-            <span className="label">
-              Question {question.number} sur {questions.length}
-              {question.practical && ` · ${practicalName}`}
-            </span>
-            <span className="label mono">{count(question.points, 'point')}</span>
-          </div>
-          <div className="statement">
-            <h1 lang="en">{question.statement}</h1>
-          </div>
-          {(question.case || question.data) && (
-            <div className="exam-case" lang="en">
-              {question.case && <p>{question.case}</p>}
-              {question.data && <pre className="mono">{question.data}</pre>}
-            </div>
-          )}
-          <Answer
-            key={question.id}
-            question={question}
-            draft={draft}
-            onChange={(changed, later) => change(question.id, changed, later)}
-            onLeave={() => timers.current.has(question.id) && void save(question.id)}
-          />
-          <div role="radiogroup" aria-labelledby="confidence-question" className="confidence">
-            <span id="confidence-question" className="confidence-question">
-              À quel point es-tu sûr de ta réponse ?
-            </span>
-            <div className="levels">
-              {LEVELS.map((level, k) => (
-                <button
-                  key={level.confidence}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.confidence === level.confidence}
-                  className="level"
-                  onClick={() => change(question.id, { confidence: level.confidence })}
-                >
-                  <span className="gauge" aria-hidden="true">
-                    {[0, 1, 2].map((dot) => (
-                      <span key={dot} className={dot < level.dots ? 'on' : undefined} />
-                    ))}
-                  </span>
-                  {level.name}
-                  <span className="shortcut" aria-hidden="true">
-                    {k + 1}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="actions exam-moves">
-            {last ? (
-              <button type="button" className="button primary" disabled={busy} onClick={askHandIn}>
-                Rendre la copie
-              </button>
-            ) : (
-              <button type="button" className="button primary" onClick={() => go(index + 1)}>
-                Question suivante
-              </button>
-            )}
-            {index > 0 && (
-              <button type="button" className="button ghost" onClick={() => go(index - 1)}>
-                Question précédente
-              </button>
-            )}
-          </div>
-          {leaving && (
-            <div role="alertdialog" aria-label="Quitter l'évaluation" className="exam-confirm">
-              <span>
-                <strong>Le temps continue de courir, même app fermée.</strong> Tes réponses sont
-                enregistrées : tu peux reprendre depuis Évaluations tant qu'il reste du temps. À
-                zéro, ta copie est rendue telle quelle.
+        <French.Provider value={shown}>
+          <section className="card session-card" aria-label="Question">
+            {problem && <Notice>{problem}</Notice>}
+            <div className="question-head">
+              <span className="label">
+                Question {question.number} sur {questions.length}
+                {question.practical && ` · ${practicalName}`}
               </span>
-              <div className="actions">
-                <button type="button" className="button secondary" onClick={() => void leave()}>
-                  Quitter quand même
-                </button>
-                <button type="button" className="button ghost" onClick={() => setLeaving(false)}>
-                  Revenir aux questions
-                </button>
+              <span className="question-head-end">
+                <OriginalToggle shown={shown} />
+                <span className="label mono">{count(question.points, 'point')}</span>
+              </span>
+            </div>
+            <div
+              className={
+                shown.waiting(question.statement) ? 'statement translating' : 'statement'
+              }
+            >
+              <h1 lang={shown.lang(question.statement)}>{shown.text(question.statement)}</h1>
+            </div>
+            {(question.case || question.data) && (
+              <ExamCase caseText={question.case} data={question.data} />
+            )}
+            <Answer
+              key={question.id}
+              question={question}
+              draft={draft}
+              onChange={(changed, later) => change(question.id, changed, later)}
+              onLeave={() => timers.current.has(question.id) && void save(question.id)}
+            />
+            <div role="radiogroup" aria-labelledby="confidence-question" className="confidence">
+              <span id="confidence-question" className="confidence-question">
+                À quel point es-tu sûr de ta réponse ?
+              </span>
+              <div className="levels">
+                {LEVELS.map((level, k) => (
+                  <button
+                    key={level.confidence}
+                    type="button"
+                    role="radio"
+                    aria-checked={draft.confidence === level.confidence}
+                    className="level"
+                    onClick={() => change(question.id, { confidence: level.confidence })}
+                  >
+                    <span className="gauge" aria-hidden="true">
+                      {[0, 1, 2].map((dot) => (
+                        <span key={dot} className={dot < level.dots ? 'on' : undefined} />
+                      ))}
+                    </span>
+                    {level.name}
+                    <span className="shortcut" aria-hidden="true">
+                      {k + 1}
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
-          )}
-          {confirming && (
-            <div role="alertdialog" aria-label="Rendre la copie" className="exam-confirm">
-              <span>
-                <strong>
-                  {missing > 1
-                    ? `${missing} questions sont restées sans réponse.`
-                    : '1 question est restée sans réponse.'}
-                </strong>{' '}
-                {missing > 1 ? 'Elles compteront' : 'Elle comptera'} zéro. Rendre la copie quand
-                même ?
-              </span>
-              <div className="actions">
+            <div className="actions exam-moves">
+              {last ? (
                 <button
                   type="button"
-                  className="button secondary"
+                  className="button primary"
                   disabled={busy}
-                  onClick={() => void handIn(false)}
+                  onClick={askHandIn}
                 >
-                  Rendre quand même
+                  Rendre la copie
                 </button>
-                <button type="button" className="button ghost" onClick={() => setConfirming(false)}>
-                  Revenir aux questions
+              ) : (
+                <button type="button" className="button primary" onClick={() => go(index + 1)}>
+                  Question suivante
                 </button>
-              </div>
+              )}
+              {index > 0 && (
+                <button type="button" className="button ghost" onClick={() => go(index - 1)}>
+                  Question précédente
+                </button>
+              )}
             </div>
-          )}
-        </section>
+            {leaving && (
+              <div role="alertdialog" aria-label="Quitter l'évaluation" className="exam-confirm">
+                <span>
+                  <strong>Le temps continue de courir, même app fermée.</strong> Tes réponses
+                  sont enregistrées : tu peux reprendre depuis Évaluations tant qu'il reste du
+                  temps. À zéro, ta copie est rendue telle quelle.
+                </span>
+                <div className="actions">
+                  <button type="button" className="button secondary" onClick={() => void leave()}>
+                    Quitter quand même
+                  </button>
+                  <button type="button" className="button ghost" onClick={() => setLeaving(false)}>
+                    Revenir aux questions
+                  </button>
+                </div>
+              </div>
+            )}
+            {confirming && (
+              <div role="alertdialog" aria-label="Rendre la copie" className="exam-confirm">
+                <span>
+                  <strong>
+                    {missing > 1
+                      ? `${missing} questions sont restées sans réponse.`
+                      : '1 question est restée sans réponse.'}
+                  </strong>{' '}
+                  {missing > 1 ? 'Elles compteront' : 'Elle comptera'} zéro. Rendre la copie quand
+                  même ?
+                </span>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() => void handIn(false)}
+                  >
+                    Rendre quand même
+                  </button>
+                  <button
+                    type="button"
+                    className="button ghost"
+                    onClick={() => setConfirming(false)}
+                  >
+                    Revenir aux questions
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        </French.Provider>
         <aside className="card session-side" aria-label="Temps et questions">
           <Chrono
             left={left}
@@ -348,8 +373,25 @@ type AnswerProps = {
   onLeave: () => void // a field left: its text waiting for a pause is saved at once
 }
 
+/** The case of a practical test and its data (R21), in French once translated (T9):
+ *  the same in the evaluation and in its correction. */
+export function ExamCase({ caseText, data }: { caseText: string | null; data: string | null }) {
+  const shown = useShown()
+  return (
+    <div className="exam-case">
+      {caseText && <p lang={shown.lang(caseText)}>{shown.text(caseText)}</p>}
+      {data && (
+        <pre className="mono" lang={shown.lang(data)}>
+          {shown.text(data)}
+        </pre>
+      )}
+    </div>
+  )
+}
+
 /** The answer to a question: an option, a value or a short answer, or a written one. */
 function Answer({ question, draft, onChange, onLeave }: AnswerProps) {
+  const shown = useShown()
   if (question.format === 'mcq') {
     return (
       <div role="radiogroup" aria-label="Propositions" className="options">
@@ -363,7 +405,7 @@ function Answer({ question, draft, onChange, onLeave }: AnswerProps) {
             onClick={() => onChange({ chosen: option.number })}
           >
             <span className="option-key">{LETTERS[k]}</span>
-            <span lang="en">{option.text}</span>
+            <span lang={shown.lang(option.text)}>{shown.text(option.text)}</span>
           </button>
         ))}
       </div>

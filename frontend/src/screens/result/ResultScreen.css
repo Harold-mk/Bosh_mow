@@ -69,6 +69,14 @@
   gap: 4px;
 }
 
+/* Its title, and on the right « Voir l'original » (T9). */
+.result-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .result-parts .result-section {
   flex: 1 1 260px;
 }

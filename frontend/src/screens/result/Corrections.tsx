@@ -9,6 +9,8 @@ import {
 import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { count } from '../../format.ts'
+import { French, OriginalToggle, useFrench, useShown } from '../../french.tsx'
+import { ExamCase } from '../exam/Taking.tsx'
 import { CriteriaChecked } from '../session/QuestionCard.tsx'
 import '../exam/ExamScreen.css'
 
@@ -27,6 +29,19 @@ type Props = {
 export function Corrections({ report, practicalName, onContested, onShowCourse }: Props) {
   const [opened, setOpened] = useState<Set<number>>(() => new Set())
   const [contesting, setContesting] = useState<QuestionResult>()
+  // The French of the whole correction (T9).
+  const shown = useFrench(
+    report.questions.flatMap((question) => [
+      question.statement,
+      question.case,
+      question.data,
+      ...question.options.map((option) => option.text),
+      ...question.criteria.map((result) => result.criterion),
+      ...question.solution,
+      question.format === 'open' ? question.expected : null,
+      ...(question.contest?.points ?? []).map((point) => point.point),
+    ]),
+  )
 
   function toggle(questionId: number) {
     const changed = new Set(opened)
@@ -36,54 +51,67 @@ export function Corrections({ report, practicalName, onContested, onShowCourse }
   }
 
   return (
-    <section className="card result-section">
-      <h2>Correction détaillée</h2>
-      <div className="result-questions">
-        {report.questions.map((question) => {
-          const open = opened.has(question.id)
-          return (
-            <div key={question.id} className="result-question">
-              <button
-                type="button"
-                className="result-question-head"
-                aria-expanded={open}
-                onClick={() => toggle(question.id)}
-              >
-                <span className={open ? 'result-chevron open' : 'result-chevron'}>
-                  <Icon name="next" size={16} />
-                </span>
-                <span className="mono result-number">{question.number}</span>
-                <span className="result-statement">
-                  {question.practical && <span className="chip">{practicalName}</span>}
-                  <span lang="en">{question.statement}</span>
-                </span>
-                <span className="mono">
-                  {question.points} / {question.out_of}
-                </span>
-                <Verdict question={question} />
-              </button>
-              {open && (
-                <Correction
-                  question={question}
-                  onContest={() => setContesting(question)}
-                  onShowCourse={() => onShowCourse(question.resource_id, question.first_page)}
-                />
-              )}
-            </div>
-          )
-        })}
-      </div>
-      {contesting && (
-        <ContestDialog
-          question={contesting}
-          onSent={(contest) => {
-            onContested(contesting.id, contest)
-            setContesting(undefined)
-          }}
-          onCancel={() => setContesting(undefined)}
-        />
-      )}
-    </section>
+    <French.Provider value={shown}>
+      <section className="card result-section">
+        <div className="result-section-head">
+          <h2>Correction détaillée</h2>
+          <OriginalToggle shown={shown} />
+        </div>
+        <div
+          className={
+            shown.waiting(...report.questions.map((question) => question.statement))
+              ? 'result-questions translating'
+              : 'result-questions'
+          }
+        >
+          {report.questions.map((question) => {
+            const open = opened.has(question.id)
+            return (
+              <div key={question.id} className="result-question">
+                <button
+                  type="button"
+                  className="result-question-head"
+                  aria-expanded={open}
+                  onClick={() => toggle(question.id)}
+                >
+                  <span className={open ? 'result-chevron open' : 'result-chevron'}>
+                    <Icon name="next" size={16} />
+                  </span>
+                  <span className="mono result-number">{question.number}</span>
+                  <span className="result-statement">
+                    {question.practical && <span className="chip">{practicalName}</span>}
+                    <span lang={shown.lang(question.statement)}>
+                      {shown.text(question.statement)}
+                    </span>
+                  </span>
+                  <span className="mono">
+                    {question.points} / {question.out_of}
+                  </span>
+                  <Verdict question={question} />
+                </button>
+                {open && (
+                  <Correction
+                    question={question}
+                    onContest={() => setContesting(question)}
+                    onShowCourse={() => onShowCourse(question.resource_id, question.first_page)}
+                  />
+                )}
+              </div>
+            )
+          })}
+        </div>
+        {contesting && (
+          <ContestDialog
+            question={contesting}
+            onSent={(contest) => {
+              onContested(contesting.id, contest)
+              setContesting(undefined)
+            }}
+            onCancel={() => setContesting(undefined)}
+          />
+        )}
+      </section>
+    </French.Provider>
   )
 }
 
@@ -117,13 +145,11 @@ function Correction({ question, onContest, onShowCourse }: CorrectionProps) {
     ? `Confiance : ${CONFIDENCES[question.confidence]}`
     : 'Confiance non indiquée'
   const answered = question.chosen_option !== null || question.answer !== null
+  const shown = useShown()
   return (
     <div className="result-correction">
       {(question.case || question.data) && (
-        <div className="exam-case" lang="en">
-          {question.case && <p>{question.case}</p>}
-          {question.data && <pre className="mono">{question.data}</pre>}
-        </div>
+        <ExamCase caseText={question.case} data={question.data} />
       )}
       {question.format === 'mcq' ? (
         <>
@@ -157,13 +183,17 @@ function Correction({ question, onContest, onShowCourse }: CorrectionProps) {
         <div className="correction">
           <span className="label">Correction</span>
           {question.solution.length > 0 ? (
-            <ol className="result-solution" lang="en">
+            <ol className="result-solution">
               {question.solution.map((step, k) => (
-                <li key={k}>{step}</li>
+                <li key={k} lang={shown.lang(step)}>
+                  {shown.text(step)}
+                </li>
               ))}
             </ol>
           ) : question.format === 'open' ? (
-            <span lang="en">{question.expected}</span>
+            <span lang={shown.lang(question.expected ?? '')}>
+              {shown.text(question.expected ?? '')}
+            </span>
           ) : (
             <span>
               Réponse attendue : <strong>{question.expected}</strong>
@@ -190,6 +220,7 @@ function Correction({ question, onContest, onShowCourse }: CorrectionProps) {
 /** The options of an MCQ as they were shown: the right one, and a wrong choice, with
  *  their explanation. */
 function Options({ question }: { question: QuestionResult }) {
+  const shown = useShown()
   return (
     <div className="options">
       {question.options.map((option, k) => {
@@ -202,8 +233,8 @@ function Options({ question }: { question: QuestionResult }) {
           >
             <span className="option-key">{LETTERS[k]}</span>
             <span className="option-body">
-              <span className="option-text" lang="en">
-                {option.text}
+              <span className="option-text" lang={shown.lang(option.text)}>
+                {shown.text(option.text)}
               </span>
               {(option.correct || wrong) && (
                 <span className="option-explanation">
@@ -221,6 +252,7 @@ function Options({ question }: { question: QuestionResult }) {
 
 /** Where a contest stands: judged by Claude in the background, point by point. */
 function Contest({ contest }: { contest: ContestView }) {
+  const shown = useShown()
   if (contest.status === 'pending') {
     return (
       <p className="grading-wait" role="status">
@@ -256,7 +288,7 @@ function Contest({ contest }: { contest: ContestView }) {
             </span>
             <span className="criterion-body">
               <span className="visually-hidden">{point.met ? 'Accordé : ' : 'Refusé : '}</span>
-              <span lang="en">{point.point}</span>
+              <span lang={shown.lang(point.point)}>{shown.text(point.point)}</span>
               <span className="criterion-comment">{point.response}</span>
             </span>
           </li>

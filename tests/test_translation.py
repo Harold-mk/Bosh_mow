@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from fake_ai import FakeEngine
+from fastapi.testclient import TestClient
 from test_exercise_preparation import answer as t3_answer
 from test_sessions import make_due, make_subject
 
 from bosh_mow.ai.gateway import EngineUnavailable, Gateway
 from bosh_mow.ai.schemas import T3Answer
 from bosh_mow.ai.tasks import add_task, get_task, run_next_task
+from bosh_mow.api import create_app
 from bosh_mow.content.preparation import to_exercises
 from bosh_mow.content.repository import (
     NewQuestion,
@@ -40,6 +42,7 @@ from bosh_mow.exams.repository import (
     create_evaluation,
     save_evaluation_questions,
 )
+from bosh_mow.paths import DataFolder
 from bosh_mow.settings import Settings, get_settings, save_settings
 
 NOW = datetime(2026, 12, 18, 18, 0, tzinfo=UTC)
@@ -432,3 +435,22 @@ def test_t9_the_local_model_away_puts_off_every_translation(
         task = get_task(db, task_id)
         assert task is not None
         assert (task.status, task.error) == ("pending", "Ollama ne répond pas.")
+
+
+def test_t9_a_screen_gets_the_french_of_the_texts_it_shows_unless_it_is_off(
+    db: sqlite3.Connection, tmp_path: Path
+) -> None:
+    db.execute(
+        "INSERT INTO translation (english, french) VALUES (?, ?)",
+        ("Always zero", "Toujours zéro"),
+    )
+    db.commit()
+    save_settings(db, settings())
+    client = TestClient(create_app(DataFolder(tmp_path)))
+    shown = {"texts": ["Always zero", "Not translated yet"]}
+
+    assert client.post("/api/french", json=shown).json() == {
+        "Always zero": "Toujours zéro"
+    }
+    save_settings(db, settings(translate=False))
+    assert client.post("/api/french", json=shown).json() == {}

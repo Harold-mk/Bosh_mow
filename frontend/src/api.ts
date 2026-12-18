@@ -296,6 +296,12 @@ export function getSettings(): Promise<Settings | null> {
   return request('GET', '/settings')
 }
 
+/** The French of texts written in English by Claude, those already translated by the
+ *  local model (T9), by their English; none while translation is off. */
+export function getFrench(texts: string[]): Promise<Record<string, string>> {
+  return request('POST', '/french', { texts })
+}
+
 export function saveSettings(settings: Settings): Promise<Settings> {
   return request('PUT', '/settings', settings)
 }

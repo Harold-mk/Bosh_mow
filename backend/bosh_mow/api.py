@@ -43,6 +43,7 @@ from bosh_mow.content.repository import (
     get_questions,
     report_question,
 )
+from bosh_mow.content.translation import french_of
 from bosh_mow.content.user_questions import (
     Passage,
     Reviewed,
@@ -235,6 +236,24 @@ def write_settings(settings: Settings, db: Database, request: Request) -> Settin
         schedule(settings)
     save_settings(db, settings)
     return settings
+
+
+# The French of what Claude writes in English (T9)
+
+
+@dataclass(frozen=True)
+class TextsShown:
+    texts: list[str]  # in English, as a screen shows them
+
+
+@router.post("/french")
+def read_french(shown: TextsShown, db: Database) -> dict[str, str]:
+    """The French of the texts already translated by the local model, by their
+    English; none while translation is off, so that the English shows."""
+    settings = get_settings(db)
+    if settings is not None and not settings.translate:
+        return {}
+    return french_of(db, shown.texts)
 
 
 # Subjects (Mes matières, Matière)
