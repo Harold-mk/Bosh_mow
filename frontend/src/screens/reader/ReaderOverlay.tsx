@@ -5,12 +5,20 @@ type Props = {
   resourceId: number
   page: number
   backLabel: string // "Revenir à la question"
+  assistant?: boolean // false over a pretest or a test (R34)
   onClose: () => void
 }
 
-/** The reader over a session, which goes on under it (R4): back in a click, or with
- *  Échap. The keys of the session wait meanwhile: the reader is a dialog. */
-export function ReaderOverlay({ resourceId, page, backLabel, onClose }: Props) {
+/** The reader over a session, which goes on under it (R4), its clock too: back in a
+ *  click, or with Échap. The keys of the session wait meanwhile: the reader is a
+ *  dialog. */
+export function ReaderOverlay({
+  resourceId,
+  page,
+  backLabel,
+  assistant = true,
+  onClose,
+}: Props) {
   const layer = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -33,6 +41,7 @@ export function ReaderOverlay({ resourceId, page, backLabel, onClose }: Props) {
         resourceId={resourceId}
         opening={{ page }}
         back={{ label: backLabel, onClick: onClose }}
+        assistant={assistant}
       />
     </div>
   )

@@ -591,9 +591,10 @@ export type UserQuestion = {
 
 /** A question as the student adds it to the reviews, after reading Claude's
  *  completion, or written alone while Claude is away. */
-export type Reviewed = Omit<QuestionProposal, 'notion_title' | 'reformulation' | 'out_of_course'> & {
-  statement: string
-}
+export type Reviewed = Omit<
+  QuestionProposal,
+  'notion_title' | 'reformulation' | 'out_of_course'
+> & { statement: string }
 
 export function writeOnPassage(
   resourceId: number,
@@ -626,6 +627,87 @@ export function retryUserQuestion(id: number): Promise<void> {
 
 export function removeUserQuestion(id: number): Promise<void> {
   return request('DELETE', `/user-questions/${id}`)
+}
+
+/** What the assistant of the reader is asked (T10): a quick action, or the student's
+ *  own question (free). */
+export type AssistantAction =
+  | 'explain'
+  | 'why'
+  | 'example'
+  | 'step_by_step'
+  | 'code'
+  | 'develop'
+  | 'free'
+
+/** The grading of the answer to a question of verification, like an open answer. */
+export type VerificationGrading = {
+  status: 'pending' | 'done' | 'failed'
+  criteria: CriterionResult[] // once done
+  comment: string | null
+  correct: boolean | null
+  provisional: boolean // by the local model (D6)
+  detail: string | null // why it failed
+}
+
+/** A request to the assistant and its reply: an explanation, its pages, and one
+ *  question of verification (R31-R33). */
+export type Exchange = {
+  id: number
+  action: AssistantAction
+  question: string | null // the student's own words, for free
+  status: 'pending' | 'done' | 'failed'
+  explanation: string | null // once done: Markdown with its formulas (R30)
+  pages: number[] // the pages it relies on (R33)
+  out_of_book: string | null // what goes beyond the document (R33)
+  verification: { statement: string; expected_answer: string; criteria: string[] } | null
+  local: boolean // answered by the local model, Claude being away (D6)
+  detail: string | null // why it failed
+  answer_text: string | null // the student's answer to the verification
+  grading: VerificationGrading | null // once answered
+  user_question_id: number | null // once added to the queue (R35)
+}
+
+/** The assistant on a passage, tied to the notion of its page (R35). */
+export type Conversation = {
+  id: number
+  resource_id: number
+  page: number
+  passage: string
+  notion_id: number | null
+  notion_title: string | null
+  exchanges: Exchange[] // the oldest first
+}
+
+export function openConversation(
+  resourceId: number,
+  selected: { page: number; passage: string },
+): Promise<Conversation> {
+  return request('POST', `/resources/${resourceId}/conversations`, selected)
+}
+
+export function getConversation(id: number): Promise<Conversation> {
+  return request('GET', `/conversations/${id}`)
+}
+
+/** Ask the assistant: it answers at once, Claude or the local model (T10). */
+export function askAssistant(
+  conversationId: number,
+  action: AssistantAction,
+  question?: string,
+): Promise<{ id: number }> {
+  return request('POST', `/conversations/${conversationId}/exchanges`, { action, question })
+}
+
+/** Answer the question of verification of an exchange: it is graded at once. */
+export function answerVerification(exchangeId: number, answerText: string): Promise<void> {
+  return request('POST', `/exchanges/${exchangeId}/verification`, { answer_text: answerText })
+}
+
+/** « Ajouter à ma file »: the question of verification, to review in « Créées par
+ *  toi » before it enters the reviews (R35). */
+export function addExchangeToQueue(exchangeId: number): Promise<UserQuestion> {
+  return request('POST', `/exchanges/${exchangeId}/add`)
 }
 
 /** What an evaluation is (R19, R20, R24). */

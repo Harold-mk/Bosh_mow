@@ -110,7 +110,13 @@ export function NotionScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   // Pages open in the reader, over the notion: from a correction, or from the reading.
-  const [course, setCourse] = useState<{ resourceId: number; page: number; back: string }>()
+  // The course opened over a step; without the assistant over a pretest or a test (R34).
+  const [course, setCourse] = useState<{
+    resourceId: number
+    page: number
+    back: string
+    assistant: boolean
+  }>()
   const working = useRef(false) // a call is on its way: another one is not sent
   const loaded = useRef(false) // read once, even when React runs the effects twice
 
@@ -365,6 +371,7 @@ export function NotionScreen() {
                   resourceId: phase.asked.question.resource_id,
                   page: phase.asked.question.first_page,
                   back: "Revenir à l'exercice",
+                  assistant: true,
                 })
               }
             />
@@ -395,6 +402,7 @@ export function NotionScreen() {
                     resourceId: phase.asked.question.resource_id,
                     page: phase.asked.question.first_page,
                     back: 'Revenir à la question',
+                    assistant: phase.step !== 'pretest' && phase.step !== 'test',
                   })
                 }
               />
@@ -424,6 +432,7 @@ export function NotionScreen() {
                   resourceId: study.notion.resource_id,
                   page: study.notion.first_page,
                   back: 'Revenir à la lecture',
+                  assistant: true,
                 })
               }
             />
@@ -479,6 +488,7 @@ export function NotionScreen() {
           resourceId={course.resourceId}
           page={course.page}
           backLabel={course.back}
+          assistant={course.assistant}
           onClose={() => setCourse(undefined)}
         />
       )}

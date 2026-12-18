@@ -93,6 +93,8 @@ const PATHS = {
     </>
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  chat: <path d="M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-5 4V6a1 1 0 0 1 1-1z" />,
+  send: <path d="M12 19V5M5 12l7-7 7 7" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   redo: (
     <>

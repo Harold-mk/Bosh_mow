@@ -39,7 +39,8 @@
 }
 
 .tool:hover:not(:disabled),
-.tool[aria-expanded='true'] {
+.tool[aria-expanded='true'],
+.tool[aria-pressed='true'] {
   background: var(--color-background);
   color: var(--color-text);
 }
@@ -497,4 +498,234 @@
   padding-left: 12px;
   border-left: 2px solid var(--color-border);
   color: var(--color-text-secondary);
+}
+
+/* The pages and, beside them, the assistant (docs/maquettes/Lecteur). */
+.reader-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+}
+
+.reader-main > .reader-body {
+  flex: 11 1 420px;
+  min-width: 0;
+}
+
+.assistant {
+  flex: 9 1 340px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--color-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.assistant-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.assistant-head .tool {
+  width: 28px;
+  height: 28px;
+}
+
+.assistant-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  line-height: 1.55;
+}
+
+/* The passage explained, quoted at the head of the panel (R30). */
+.assistant-passage {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--color-border);
+  color: var(--color-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The student's request, on the right; the reply below it, on the whole width. */
+.assistant-request {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--color-background);
+  line-height: 1.45;
+}
+
+.assistant-reply,
+.assistant-failed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.assistant-failed {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.assistant-plain {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.assistant-source,
+.assistant-beyond {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.page-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--color-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The question of verification: a gray box, its field white (R32). */
+.verification {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--color-background);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.5;
+}
+
+.verification-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.verification-statement {
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.verification-answer {
+  color: var(--color-text-secondary);
+}
+
+.verification .field {
+  background: var(--color-card);
+}
+
+.verification textarea.field {
+  height: auto;
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.verification .button {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+
+/* The quick actions (R30), then the student's own question. */
+.assistant-quick {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 14px;
+  background: var(--color-background);
+  color: var(--color-text);
+  font: 500 12px var(--font-text);
+  cursor: pointer;
+  transition: background-color var(--transition);
+}
+
+.quick:hover:not(:disabled) {
+  background: var(--color-pressed);
+}
+
+.quick:disabled {
+  color: var(--color-disabled-text);
+  cursor: default;
+}
+
+.assistant-ask {
+  flex: none;
+  height: 36px;
+  padding: 0 4px;
+  border-radius: 18px;
+  background: var(--color-background);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.assistant-ask:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--color-text);
+}
+
+.assistant-ask input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  font: 13px var(--font-text);
+  color: var(--color-text);
+}
+
+.assistant-ask input::placeholder {
+  color: var(--color-placeholder);
+}
+
+.assistant-ask input:focus {
+  outline: none; /* the whole field is ringed */
+}
+
+.assistant-ask button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 14px;
+  background: var(--color-text);
+  color: var(--color-card);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.assistant-ask button:disabled {
+  background: var(--color-line);
+  cursor: default;
 }

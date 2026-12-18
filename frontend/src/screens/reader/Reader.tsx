@@ -1,7 +1,10 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   addHighlight,
+  askAssistant,
+  type Conversation,
   countReading,
+  getConversation,
   getHighlights,
   getNotionEnds,
   getOutline,
@@ -12,6 +15,7 @@ import {
   messageOf,
   type NewHighlight,
   type NotionEnd,
+  openConversation,
   removeHighlight,
   type ResourceView,
   savePosition,
@@ -21,6 +25,7 @@ import {
 import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { fileSummary } from '../../format.ts'
+import { AssistantPanel } from './AssistantPanel.tsx'
 import { NotionEndCard } from './NotionEndCard.tsx'
 import { QuestionWriter } from './QuestionWriter.tsx'
 import type { Target } from './pageScroll.ts'
@@ -35,6 +40,7 @@ const ZOOM = { least: 80, most: 150, step: 10 } // in % of the width of the read
 const SAVE_AFTER = 1500 // ms on a page before it is noted as the last one read
 const TICK = 15 // seconds between two counts of the reading time
 const IDLE = 180 // seconds without a move: the student is not reading any more
+const MENU_WIDTH = 440 // px, about: the menu of a passage stays within the reader
 const WRITER_WIDTH = 360 // px: the window where a question is written on a passage
 const WRITER_HEIGHT = 300 // px, about: it stays within the reader
 
@@ -47,6 +53,7 @@ type Props = {
   opening?: Opening
   back?: { label: string; onClick: () => void } // over a session: the way back to it
   free?: boolean // free reading (R37): its page and its time are noted
+  assistant?: boolean // false over a pretest or a test: no assistant (R34)
 }
 
 /** The selection, and what can be done with it, above it; `below` is under it. */
@@ -62,10 +69,16 @@ type Selected = {
 type Writing = { x: number; y: number; page: number; passage: string }
 
 /** Lecteur: a file as it is (R4), its outline and its pages, under a bar that always
- *  says where the reading is. A passage selected can be highlighted or made into a
- *  question (R37, T4); in free reading, each notion studied ends with a few questions
- *  (R37). The assistant comes later in lot 6. */
-export function Reader({ resourceId, opening = {}, back, free = false }: Props) {
+ *  says where the reading is. A passage selected can be explained by the assistant
+ *  (T10, R30), highlighted, or made into a question (R37, T4); in free reading, each
+ *  notion studied ends with a few questions (R37). */
+export function Reader({
+  resourceId,
+  opening = {},
+  back,
+  free = false,
+  assistant = true,
+}: Props) {
   const [shown, setShown] = useState(resourceId) // another file of the subject can be read
   const [file, setFile] = useState<ResourceView>()
   const [subject, setSubject] = useState<Subject>()
@@ -79,6 +92,8 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
   const [drawn, setDrawn] = useState(0) // grows each time the text of a page is shown
   const [selected, setSelected] = useState<Selected>()
   const [writing, setWriting] = useState<Writing>()
+  const [panel, setPanel] = useState(false) // the assistant is shown
+  const [conversation, setConversation] = useState<Conversation>()
   const [error, setError] = useState<string>()
   const pages = useRef<HTMLDivElement>(null)
   const asked = useRef<Opening | undefined>(opening) // for the first file only
@@ -184,7 +199,7 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
     const place = range.getBoundingClientRect()
     const above = place.top - area.top - 44
     setSelected({
-      x: Math.max(8, Math.min(place.left - area.left, area.width - 340)),
+      x: Math.max(8, Math.min(place.left - area.left, area.width - MENU_WIDTH)),
       y: above >= 4 ? above : place.bottom - area.top + 8,
       below: place.bottom - area.top + 8,
       passages,
@@ -209,6 +224,24 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
         )
         setHighlights((all) => [...all, ...added])
       }
+    } catch (reason) {
+      setError(messageOf(reason))
+    }
+  }
+
+  /** Ask the assistant to explain the passage selected (T10), in its panel. */
+  async function explain() {
+    if (!selected || !file) return
+    const page = selected.passages[0].page
+    const passage = selected.passages.map((one) => one.text).join(' ')
+    window.getSelection()?.removeAllRanges()
+    setSelected(undefined)
+    setPanel(true)
+    setError(undefined)
+    try {
+      const opened = await openConversation(file.id, { page, passage })
+      await askAssistant(opened.id, 'explain')
+      setConversation(await getConversation(opened.id))
     } catch (reason) {
       setError(messageOf(reason))
     }
@@ -249,6 +282,7 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
     setEnds([])
     setWriting(undefined)
     setSelected(undefined)
+    setConversation(undefined)
     setShown(other)
   }
 
@@ -272,6 +306,11 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
   }
   const previous = pdf ? 'Page précédente' : 'Section précédente'
   const next = pdf ? 'Page suivante' : 'Section suivante'
+  const link =
+    free && subject
+      ? (question: { chapter_number: number }) =>
+          `/matieres/${subject.id}/chapitres/${question.chapter_number}?questions=mine`
+      : undefined
 
   return (
     <div className="reader">
@@ -348,6 +387,21 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
           >
             <Icon name="plus" />
           </button>
+          {assistant && (
+            <>
+              <span className="tool-separator" />
+              <button
+                type="button"
+                className="tool"
+                aria-label="Assistant"
+                title="Assistant"
+                aria-pressed={panel}
+                onClick={() => setPanel(!panel)}
+              >
+                <Icon name="chat" />
+              </button>
+            </>
+          )}
           {back && (
             <>
               <span className="tool-separator" />
@@ -363,76 +417,88 @@ export function Reader({ resourceId, opening = {}, back, free = false }: Props) 
         {menu === 'files' && subject && <Files subject={subject} shown={shown} onRead={read} />}
       </div>
       {error && <Notice>{error}</Notice>}
-      {/* A click in the pages closes the window open under the bar; a selection made
-          there opens the menu of the passage. */}
-      <div
-        ref={pages}
-        className="reader-body"
-        onMouseDown={() => setMenu(undefined)}
-        onMouseUp={select}
-        onKeyUp={(event) => {
-          if (event.shiftKey) select()
-        }}
-        onScrollCapture={() => setSelected(undefined)}
-      >
-        {file &&
-          (pdf ? (
-            <Suspense fallback={<p className="hint">Chargement du lecteur…</p>}>
-              <PdfPages
+      <div className="reader-main">
+        {/* A click in the pages closes the window open under the bar; a selection made
+            there opens the menu of the passage. */}
+        <div
+          ref={pages}
+          className="reader-body"
+          onMouseDown={() => setMenu(undefined)}
+          onMouseUp={select}
+          onKeyUp={(event) => {
+            if (event.shiftKey) select()
+          }}
+          onScrollCapture={() => setSelected(undefined)}
+        >
+          {file &&
+            (pdf ? (
+              <Suspense fallback={<p className="hint">Chargement du lecteur…</p>}>
+                <PdfPages
+                  key={file.id}
+                  url={`/api/resources/${file.id}/file`}
+                  zoom={zoom}
+                  target={target}
+                  onPage={setCurrent}
+                  onText={onText}
+                  after={after}
+                />
+              </Suspense>
+            ) : (
+              <TextPages
                 key={file.id}
-                url={`/api/resources/${file.id}/file`}
+                resourceId={file.id}
                 zoom={zoom}
                 target={target}
                 onPage={setCurrent}
                 onText={onText}
                 after={after}
               />
-            </Suspense>
-          ) : (
-            <TextPages
-              key={file.id}
+            ))}
+          {selected && (
+            <div
+              role="menu"
+              aria-label="Actions sur le passage"
+              className="passage-menu"
+              style={{ left: selected.x, top: selected.y }}
+              onMouseDown={(event) => event.preventDefault()} // the selection stays
+              onMouseUp={(event) => event.stopPropagation()}
+            >
+              {assistant && (
+                <button type="button" role="menuitem" onClick={() => void explain()}>
+                  <Icon name="chat" size={16} />
+                  Expliquer
+                </button>
+              )}
+              <button type="button" role="menuitem" onClick={() => void toggleHighlight()}>
+                <Icon name="highlight" size={16} />
+                {selected.highlighted.length > 0 ? 'Retirer le surlignage' : 'Surligner'}
+              </button>
+              <button type="button" role="menuitem" onClick={writeQuestion}>
+                <Icon name="plus" size={16} />
+                Créer une question
+              </button>
+            </div>
+          )}
+          {writing && file && (
+            <QuestionWriter
+              key={`${writing.page}-${writing.x}-${writing.y}`}
               resourceId={file.id}
-              zoom={zoom}
-              target={target}
-              onPage={setCurrent}
-              onText={onText}
-              after={after}
+              page={writing.page}
+              passage={writing.passage}
+              x={writing.x}
+              y={writing.y}
+              link={link}
+              onClose={() => setWriting(undefined)}
             />
-          ))}
-        {selected && (
-          <div
-            role="menu"
-            aria-label="Actions sur le passage"
-            className="passage-menu"
-            style={{ left: selected.x, top: selected.y }}
-            onMouseDown={(event) => event.preventDefault()} // the selection stays
-            onMouseUp={(event) => event.stopPropagation()}
-          >
-            <button type="button" role="menuitem" onClick={() => void toggleHighlight()}>
-              <Icon name="highlight" size={16} />
-              {selected.highlighted.length > 0 ? 'Retirer le surlignage' : 'Surligner'}
-            </button>
-            <button type="button" role="menuitem" onClick={writeQuestion}>
-              <Icon name="plus" size={16} />
-              Créer une question
-            </button>
-          </div>
-        )}
-        {writing && file && (
-          <QuestionWriter
-            key={`${writing.page}-${writing.x}-${writing.y}`}
-            resourceId={file.id}
-            page={writing.page}
-            passage={writing.passage}
-            x={writing.x}
-            y={writing.y}
-            link={
-              free && subject
-                ? (question) =>
-                    `/matieres/${subject.id}/chapitres/${question.chapter_number}?questions=mine`
-                : undefined
-            }
-            onClose={() => setWriting(undefined)}
+          )}
+        </div>
+        {assistant && panel && (
+          <AssistantPanel
+            conversation={conversation}
+            link={link}
+            onChange={setConversation}
+            onGo={go}
+            onClose={() => setPanel(false)}
           />
         )}
       </div>
