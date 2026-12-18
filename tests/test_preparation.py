@@ -36,6 +36,7 @@ from bosh_mow.content.repository import (
     get_questions,
     save_notions,
 )
+from bosh_mow.content.translation import TASK as TRANSLATION_TASK
 from bosh_mow.subjects.repository import (
     Chapter,
     ChapterSource,
@@ -413,8 +414,11 @@ def test_r3_validated_notions_get_their_questions_from_claude(
     assert "How is the interquartile range computed from the quartiles?" in sent
 
     request_questions(db, variance.id)  # it has them: not asked again
-    waiting = db.execute("SELECT kind FROM ai_task WHERE status = 'pending'").fetchall()
-    assert waiting == [(EXERCISES_TASK,)]  # only its exercises follow (T3)
+    waiting = db.execute(
+        "SELECT DISTINCT kind FROM ai_task WHERE status = 'pending' ORDER BY kind"
+    ).fetchall()
+    # Its exercises follow (T3), and the translation of its questions (T9).
+    assert waiting == [(EXERCISES_TASK,), (TRANSLATION_TASK,)]
 
 
 def test_questions_that_break_the_rules_twice_can_be_asked_again(

@@ -121,6 +121,12 @@ class T4Answer(BaseModel):
     out_of_course: bool  # "hors_cours": the answer is not in the document
 
 
+class T9Answer(BaseModel):
+    """T9: the French translation of each text, in the order of the texts given."""
+
+    texts: list[str]
+
+
 class T10Verification(BaseModel):
     """The question that checks an explanation got through (R32), graded like an open
     answer (T6)."""

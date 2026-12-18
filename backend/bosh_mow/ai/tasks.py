@@ -1,8 +1,10 @@
 """Background AI tasks (T1, T2…), saved in the database and done one by one.
 
-A single worker thread runs them in order. A task that cannot reach its engine
-(offline, Pro limit) waits and is tried again later instead of failing; a task whose
-answer stays invalid fails, and says why. Interrupted tasks resume at the next start.
+A worker thread runs the tasks of its kinds in order: one for Claude's, one for the
+local model's (T9), so that neither waits for the other. A task that cannot reach its
+engine (offline, Pro limit) waits and is tried again later instead of failing, and the
+other tasks of its kind wait with it; a task whose answer stays invalid fails, and says
+why. Interrupted tasks resume at the next start.
 """
 
 import json
@@ -23,7 +25,8 @@ IDLE_WAIT_SECONDS = 60  # the worker checks for due tasks at least this often
 
 type Handler = Callable[[sqlite3.Connection, dict[str, Any]], dict[str, Any]]
 
-_wake = threading.Event()  # set when a task is added, so the worker starts at once
+# One per worker, set when a task is added, so that the workers start at once.
+_wakes: list[threading.Event] = []
 
 
 @dataclass(frozen=True)
@@ -119,27 +122,30 @@ def retry_failed(
 def run_next_task(
     connection: sqlite3.Connection, handlers: Mapping[str, Handler], now: datetime
 ) -> bool:
-    """Run the oldest task that is due; return False when there is none."""
+    """Run the oldest task of the kinds of `handlers` that is due; return False when
+    there is none. The tasks of other kinds are left to their own worker."""
+    kinds = list(handlers)
     row = connection.execute(
         "SELECT id, kind, input FROM ai_task WHERE status = 'pending'"
+        f" AND kind IN ({', '.join('?' * len(kinds))})"
         " AND (not_before IS NULL OR not_before <= ?) ORDER BY id LIMIT 1",
-        (_iso(now),),
+        (*kinds, _iso(now)),
     ).fetchone()
     if row is None:
         return False
     task_id, kind, data = row
     _update(connection, task_id, "status = 'running', attempts = attempts + 1")
     try:
-        if kind not in handlers:
-            raise LookupError(f"No worker handles the tasks of kind {kind!r}.")
         result = handlers[kind](connection, json.loads(data))
     except EngineUnavailable as error:
-        _update(
-            connection,
-            task_id,
-            "status = 'pending', not_before = ?, error = ?",
-            (_iso(now + RETRY_DELAY), str(error)),
-        )
+        # Its engine is away for the others of its kind too: they wait as well.
+        with connection:
+            connection.execute(
+                "UPDATE ai_task SET status = 'pending', not_before = ?, error = ?,"
+                " updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
+                " WHERE id = ? OR (kind = ? AND status = 'pending')",
+                (_iso(now + RETRY_DELAY), str(error), task_id, kind),
+            )
     except Exception as error:  # an invalid answer, or a bug: say why it failed
         _update(connection, task_id, "status = 'failed', error = ?", (str(error),))
     else:
@@ -155,30 +161,43 @@ def run_next_task(
 def start_worker(
     db_path: Path, handlers: Mapping[str, Handler], stop: threading.Event
 ) -> threading.Thread:
-    """Start the single worker, which runs until `stop` is set (with wake_worker)."""
+    """Start a worker for the tasks of `handlers`, which runs until `stop` is set
+    (with wake_worker)."""
+    wake = threading.Event()
+    _wakes.append(wake)
     thread = threading.Thread(
-        target=_work, args=(db_path, handlers, stop), name="ai-worker", daemon=True
+        target=_work,
+        args=(db_path, handlers, stop, wake),
+        name="ai-worker",
+        daemon=True,
     )
     thread.start()
     return thread
 
 
 def wake_worker() -> None:
-    _wake.set()
+    for wake in _wakes:
+        wake.set()
 
 
 def _work(
-    db_path: Path, handlers: Mapping[str, Handler], stop: threading.Event
+    db_path: Path,
+    handlers: Mapping[str, Handler],
+    stop: threading.Event,
+    wake: threading.Event,
 ) -> None:
+    kinds = list(handlers)
     with closing(connect(db_path)) as connection:
-        with connection:  # tasks cut by a restart are run again
+        with connection:  # its tasks cut by a restart are run again
             connection.execute(
                 "UPDATE ai_task SET status = 'pending' WHERE status = 'running'"
+                f" AND kind IN ({', '.join('?' * len(kinds))})",
+                kinds,
             )
         while not stop.is_set():
             if not run_next_task(connection, handlers, datetime.now(UTC)):
-                _wake.wait(IDLE_WAIT_SECONDS)
-                _wake.clear()
+                wake.wait(IDLE_WAIT_SECONDS)
+                wake.clear()
 
 
 def _update(

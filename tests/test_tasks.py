@@ -65,19 +65,36 @@ def test_task_waits_while_the_engine_is_unavailable(db: sqlite3.Connection) -> N
     assert (task.status, task.attempts, task.error) == ("done", 2, None)
 
 
-def test_a_task_that_no_worker_handles_fails_and_says_so(
+def test_a_worker_leaves_the_tasks_of_other_kinds_to_their_own_worker(
     db: sqlite3.Connection,
 ) -> None:
-    task_id = add_task(db, "t99", {})
+    other = add_task(db, "t9", {})
+    mine = add_task(db, "echo", {"text": "bonjour"})
 
-    run_next_task(db, {"echo": echo}, NOW)
+    assert run_next_task(db, {"echo": echo}, NOW)
+    assert not run_next_task(db, {"echo": echo}, NOW)
 
-    task = get_task(db, task_id)
-    assert task is not None
-    assert (task.status, task.error) == (
-        "failed",
-        "No worker handles the tasks of kind 't99'.",
-    )
+    statuses = [get_task(db, task_id) for task_id in (other, mine)]
+    assert [task.status for task in statuses if task] == ["pending", "done"]
+
+
+def test_an_engine_away_puts_off_the_other_tasks_of_its_kind_only(
+    db: sqlite3.Connection,
+) -> None:
+    first = add_task(db, "echo", {"text": "un"})
+    second = add_task(db, "echo", {"text": "deux"})
+    other = add_task(db, "t9", {})
+
+    run_next_task(db, {"echo": unavailable}, NOW)
+
+    tasks = [get_task(db, task_id) for task_id in (first, second, other)]
+    assert [(task.status, task.error) for task in tasks if task] == [
+        ("pending", "Limite du forfait Pro atteinte"),
+        ("pending", "Limite du forfait Pro atteinte"),
+        ("pending", None),
+    ]
+    assert not run_next_task(db, {"echo": echo}, NOW)
+    assert run_next_task(db, {"t9": lambda connection, data: {}}, NOW)  # not put off
 
 
 def test_waiting_task_can_be_tried_again_at_once(db: sqlite3.Connection) -> None:

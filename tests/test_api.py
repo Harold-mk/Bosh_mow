@@ -93,6 +93,7 @@ def test_settings_are_null_until_the_first_launch_is_completed(
         "weekday_start": 19 * 60,
         "weekend_start": 10 * 60,
         "reminder": False,  # switched on in the planning (R25)
+        "translate": True,  # questions shown in French (T9)
     }
 
     assert client.get("/api/settings").json() is None

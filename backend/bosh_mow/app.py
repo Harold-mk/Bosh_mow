@@ -1,4 +1,5 @@
-"""Start the app: the AI worker and the local API server in threads, then the window."""
+"""Start the app: the AI workers and the local API server in threads, then the
+window."""
 
 import argparse
 import mimetypes
@@ -21,7 +22,7 @@ from bosh_mow.ai.gateway import Gateway
 from bosh_mow.ai.ollama import OllamaEngine
 from bosh_mow.ai.tasks import start_worker
 from bosh_mow.api import create_app
-from bosh_mow.content import preparation, user_questions
+from bosh_mow.content import preparation, translation, user_questions
 from bosh_mow.db.connection import connect
 from bosh_mow.db.migrate import apply_migrations
 from bosh_mow.exams import contests, marking, planning
@@ -35,6 +36,8 @@ HOST = "127.0.0.1"
 # (T10); a call that hangs fails sooner than a background task, and the local model
 # answers instead, or the grading waits for Claude.
 GRADING_TIMEOUT = 60
+# Seconds: a translation in the background may be long, a practical case (T9).
+TRANSLATION_TIMEOUT = 300
 # In --dev mode the window shows the Vite dev server, which forwards /api to this
 # fixed port (see frontend/vite.config.ts).
 DEV_API_PORT = 8765
@@ -90,6 +93,7 @@ def main() -> None:
         assistant.end_unanswered(connection)  # the student asks again
         preparation.request_missing_exercises(connection)  # notions prepared before T3
         planning.catch_up(connection, date.today(), datetime.now(UTC))  # T7, T8
+        translation.queue_missing(connection)  # T9: what is not translated yet
     # An open answer is graded at once by Claude, or by the local model when Claude
     # cannot (D6); Claude alone checks those gradings later, and judges the claims.
     # The assistant of the reader answers the same way (T10).
@@ -128,6 +132,16 @@ def main() -> None:
         contests.CONTEST_TASK: contests.contest_handler(gateway),
     }
     start_worker(folder.database, handlers, threading.Event())
+    # Translations have their own worker, on the local model (T9): they never wait for
+    # Claude, and Claude's tasks never wait for them.
+    translator = Gateway(
+        OllamaEngine(timeout_seconds=TRANSLATION_TIMEOUT), folder.ai_log
+    )
+    start_worker(
+        folder.database,
+        {translation.TASK: translation.translation_handler(translator)},
+        threading.Event(),
+    )
     start_server(api, port)
     # While it is open, the app reminds the plan itself, not Windows (R25).
     folder.running.write_text(str(port))

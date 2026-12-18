@@ -48,6 +48,7 @@ from bosh_mow.content.repository import (
     save_notions,
     save_questions,
 )
+from bosh_mow.content.translation import queue_missing
 from bosh_mow.subjects.descriptions import TASK as DESCRIBE_TASK
 from bosh_mow.subjects.repository import get_pages
 
@@ -367,6 +368,7 @@ def questions_handler(gateway: Gateway) -> Handler:
     def run(connection: sqlite3.Connection, data: dict[str, Any]) -> dict[str, Any]:
         answer = prepare_questions(connection, gateway, data["notion_id"])
         save_questions(connection, data["notion_id"], to_questions(answer))
+        queue_missing(connection)  # translated into French by the local model (T9)
         request_exercises(connection, data["notion_id"])  # then its exercises (T3)
         return answer.model_dump()
 
@@ -502,6 +504,7 @@ def exercises_handler(gateway: Gateway) -> Handler:
     def run(connection: sqlite3.Connection, data: dict[str, Any]) -> dict[str, Any]:
         answer = prepare_exercises(connection, gateway, data["notion_id"])
         save_exercises(connection, data["notion_id"], to_exercises(answer))
+        queue_missing(connection)  # translated into French by the local model (T9)
         return answer.model_dump()
 
     return run

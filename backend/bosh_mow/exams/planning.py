@@ -16,6 +16,7 @@ from typing import Any
 
 from bosh_mow.ai.gateway import Gateway
 from bosh_mow.ai.tasks import Handler, add_task, retry_failed
+from bosh_mow.content.translation import queue_missing
 from bosh_mow.exams.composition import (
     COMPOSE_TASK,
     compose_practical,
@@ -308,6 +309,7 @@ def composition_handler(gateway: Gateway) -> Handler:
                     part.objectives,
                 )
             save_evaluation_questions(connection, evaluation_id, questions)
+            queue_missing(connection)  # translated into French by the local model (T9)
         (saved,) = connection.execute(
             "SELECT COUNT(*) FROM evaluation_question WHERE evaluation_id = ?",
             (evaluation_id,),
