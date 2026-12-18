@@ -11,9 +11,9 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
 > **Status:** early development. The first five parts are ready: setting up a subject from
 > its files, studying it with questions written by Claude and reviewed with spaced
 > repetition, grading every kind of answer, by the code or by Claude, practising with
-> exercises solved step by step, and taking timed exams graded by Claude. The statistics
-> and the planning of the sixth part are ready too; settings, translation and the
-> reader's assistant come next.
+> exercises solved step by step, and taking timed exams graded by Claude. The statistics,
+> the planning, and the reader with its assistant, from the sixth part, are ready too;
+> settings and translation come next.
 
 ## What it does today
 
@@ -175,7 +175,32 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
   each evening, unless the minimum session is already done; a click opens the app. When
   the app is open, it shows the reminder itself.
 
-Coming next: settings, translation and an assistant in the reader.
+### Reading and the assistant
+
+- **Free reading:** "Lire le cours" opens the last file read at its last page. The text of
+  a PDF can be selected; Markdown notes are shown with their formulas, code and tables.
+  The time spent reading shows in the statistics as "Lecture", but never counts toward
+  the daily minimum.
+- **Highlights:** a passage selected can be highlighted; the highlights are kept by the
+  app, and the file itself is never changed.
+- **End of a notion:** in free reading, the end of a notion already studied offers
+  "Teste-toi": up to 3 of its review questions, closed ones, answered like a review.
+- **Your own questions:** "Créer une question" on a passage, or from the chapter page.
+  Claude completes it in the background: the notion it belongs to, the expected answer,
+  the criteria, a clearer wording if needed, and whether it goes beyond the course. You
+  review it in the "Créées par toi" tab, keeping your wording or Claude's, before it
+  enters your reviews; without Claude, you complete it yourself. The "À réviser" tab
+  lists the questions of the chapter due today.
+- **The assistant:** "Expliquer" on a passage opens a panel beside the pages, where Claude
+  explains it at once from its page and its notion, with formulas and code, the pages
+  it relies on and what goes beyond the book. "Pourquoi ?", "Un exemple", "Pas à pas",
+  "Montre en code", "Développe" or your own question follow in the same thread. Each
+  reply ends with a question to check you understood, graded like an open answer;
+  "Ajouter à ma file" makes it one of your own questions. When Claude is unavailable,
+  the local model answers, and says so. The assistant is not offered over the pretest
+  and the test of a new notion.
+
+Coming next: settings and translation.
 
 ## How it works
 
@@ -205,7 +230,11 @@ Coming next: settings, translation and an assistant in the reader.
   without any extra library.
 - Each AI task has a versioned prompt in [`prompts/`](prompts), a Pydantic output schema
   and automatic checks. The tests never call an AI: they use a fake one.
-- The reader draws only the PDF pages near the screen, so that a long book stays light.
+- The reader draws only the PDF pages near the screen, so that a long book stays light,
+  and loads the Markdown and formula renderers only when it first needs them.
+- The assistant answers in its own thread, like an open answer, with the last exchanges
+  of the passage, never behind a background task; each exchange is kept with its page
+  and its notion.
 
 ## Requirements
 
@@ -258,3 +287,5 @@ ruff check . ; ruff format .
 PDF files are read with [PyMuPDF](https://pymupdf.readthedocs.io), which is licensed
 under the GNU AGPL-3.0 (or a commercial license from Artifex). The reader draws PDF pages
 with [PDF.js](https://mozilla.github.io/pdf.js/), licensed under the Apache License 2.0.
+Markdown is shown with [marked](https://marked.js.org) and formulas with
+[KaTeX](https://katex.org), both licensed under the MIT License.
