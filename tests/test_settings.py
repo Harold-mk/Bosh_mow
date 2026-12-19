@@ -64,3 +64,16 @@ def test_r25_the_reminder_is_off_until_it_is_switched_on(
     saved = get_settings(db)
     assert saved is not None
     assert saved.reminder is True
+
+
+def test_full_screen_and_the_sound_at_the_end_of_the_clocks(
+    db: sqlite3.Connection,
+) -> None:
+    settings = Settings(90, 180, "je rentre", "je lance la file du jour")
+    assert (settings.fullscreen, settings.sound) == (True, False)
+
+    save_settings(db, replace(settings, fullscreen=False, sound=True))
+
+    saved = get_settings(db)
+    assert saved is not None
+    assert (saved.fullscreen, saved.sound) == (False, True)

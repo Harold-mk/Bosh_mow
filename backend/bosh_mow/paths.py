@@ -26,6 +26,11 @@ class DataFolder:
         return self.root / "running"
 
     @property
+    def backups(self) -> Path:
+        """The copies of the database, one a day and those asked (Paramètres)."""
+        return self.root / "backups"
+
+    @property
     def ai_log(self) -> Path:
         """The log of the AI calls, one JSON line per call."""
         return self.root / "logs" / "ai_calls.jsonl"

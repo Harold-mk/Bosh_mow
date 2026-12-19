@@ -3,6 +3,7 @@ window."""
 
 import argparse
 import mimetypes
+import os
 import socket
 import threading
 import time
@@ -23,6 +24,7 @@ from bosh_mow.ai.ollama import OllamaEngine
 from bosh_mow.ai.tasks import start_worker
 from bosh_mow.api import create_app
 from bosh_mow.content import preparation, translation, user_questions
+from bosh_mow.db import backup
 from bosh_mow.db.connection import connect
 from bosh_mow.db.migrate import apply_migrations
 from bosh_mow.exams import contests, marking, planning
@@ -54,15 +56,20 @@ def serve_frontend(api: FastAPI, folder: Path) -> None:
 
 class WindowApi:
     """What the interface may ask of its window, as window.pywebview.api in JavaScript:
-    a study session runs in full screen (R16)."""
+    a study session runs in full screen (R16), and the data folder opens in the file
+    explorer (Paramètres)."""
 
-    def __init__(self) -> None:
+    def __init__(self, data: Path) -> None:
         self._fullscreen = False
+        self._data = data
 
     def fullscreen(self, on: bool) -> None:
         if on != self._fullscreen:
             webview.windows[0].toggle_fullscreen()
             self._fullscreen = on
+
+    def open_folder(self) -> None:
+        os.startfile(self._data)  # Windows opens it in the file explorer
 
 
 def main() -> None:
@@ -87,6 +94,8 @@ def main() -> None:
                 connection, folder, date.today(), reminder.show_toast, reminder.app_open
             )
         return
+    # The copy of the day, before the migrations or the tasks change anything.
+    backup.back_up_daily(folder.database, folder.backups, datetime.now())
     with closing(connect(folder.database)) as connection:
         apply_migrations(connection)
         gradings.resume_gradings(connection)  # those cut by the end of the app
@@ -102,7 +111,9 @@ def main() -> None:
     grade = grade_with_fallback(claude, local)
     check = partial(grade_open, claude)
     explain = assistant.explain_with_fallback(claude, local)
-    api = create_app(folder, grade, reminder.schedule, explain)
+    api = create_app(
+        folder, grade, reminder.schedule, explain, OllamaEngine().installed_models
+    )
 
     if dev:
         port, url = DEV_API_PORT, DEV_FRONTEND_URL
@@ -145,7 +156,7 @@ def main() -> None:
     start_server(api, port)
     # While it is open, the app reminds the plan itself, not Windows (R25).
     folder.running.write_text(str(port))
-    webview.create_window("Bosh mow", url, js_api=WindowApi())
+    webview.create_window("Bosh mow", url, js_api=WindowApi(folder.root))
     webview.start()  # returns when the window is closed, which ends the app
     folder.running.unlink(missing_ok=True)
 

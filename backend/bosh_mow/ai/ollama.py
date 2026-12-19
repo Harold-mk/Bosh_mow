@@ -15,6 +15,7 @@ from typing import Any
 
 from bosh_mow.ai.gateway import EngineTimeout, EngineUnavailable
 
+MODEL = "qwen3.5:4b"
 SYSTEM_PROMPT = (
     "You are a component of a study app. Follow the instructions and answer only "
     "with the requested JSON."
@@ -23,7 +24,7 @@ SYSTEM_PROMPT = (
 
 @dataclass(frozen=True)
 class OllamaEngine:
-    model: str = "qwen3.5:4b"
+    model: str = MODEL
     url: str = "http://127.0.0.1:11434"  # Ollama, on this computer only
     timeout_seconds: float = 120
     name: str = "local"
@@ -69,3 +70,13 @@ class OllamaEngine:
         except (KeyError, TypeError, json.JSONDecodeError):
             return {}  # not the JSON asked for: rejected, then asked again once
         return content if isinstance(content, dict) else {}
+
+    def installed_models(self) -> list[str] | None:
+        """The models that Ollama has, without running any; None when it does not
+        answer (Paramètres)."""
+        try:
+            with urllib.request.urlopen(f"{self.url}/api/tags", timeout=2) as reply:
+                tags = json.load(reply)
+        except (OSError, json.JSONDecodeError):  # urllib errors and timeouts included
+            return None
+        return [model["name"] for model in tags.get("models", [])]

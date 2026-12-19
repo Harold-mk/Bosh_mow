@@ -53,6 +53,9 @@ export function WelcomeScreen({ onDone }: Props) {
         weekday_start: 19 * 60,
         weekend_start: 10 * 60,
         reminder: false, // it asks Windows for tasks: switched on in the planning
+        translate: true,
+        fullscreen: true,
+        sound: false,
       })
       onDone(saved)
       navigate('/matieres/nouvelle', { replace: true })

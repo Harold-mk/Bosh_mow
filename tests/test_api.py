@@ -94,6 +94,8 @@ def test_settings_are_null_until_the_first_launch_is_completed(
         "weekend_start": 10 * 60,
         "reminder": False,  # switched on in the planning (R25)
         "translate": True,  # questions shown in French (T9)
+        "fullscreen": True,  # a study session in full screen (R16)
+        "sound": False,  # no sound at the end of the clocks
     }
 
     assert client.get("/api/settings").json() is None

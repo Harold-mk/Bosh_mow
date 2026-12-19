@@ -4,6 +4,7 @@ translations kept."""
 
 import json
 import sqlite3
+from dataclasses import asdict
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -332,6 +333,24 @@ def test_t9_switching_translation_off_drops_what_waits(db: sqlite3.Connection) -
     assert queued(db) == []
     task = get_task(db, other)
     assert task is not None and task.status == "pending"
+
+
+def test_t9_the_switch_of_the_settings_drops_then_queues_the_translations(
+    db: sqlite3.Connection, tmp_path: Path
+) -> None:
+    save_settings(db, settings())
+    make_subject(db)
+    queue_missing(db)
+    waiting = queued(db)
+    client = TestClient(create_app(DataFolder(tmp_path)))
+    off = {**asdict(settings()), "translate": False}
+
+    client.put("/api/settings", json=off).raise_for_status()
+    assert queued(db) == []
+    client.put("/api/settings", json=off).raise_for_status()
+    assert queued(db) == []
+    client.put("/api/settings", json=asdict(settings())).raise_for_status()
+    assert queued(db) == waiting
 
 
 def test_t9_translation_is_on_by_default(db: sqlite3.Connection) -> None:

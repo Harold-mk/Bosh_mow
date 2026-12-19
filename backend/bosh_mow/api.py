@@ -25,6 +25,10 @@ from fastapi import (
 from fastapi.responses import FileResponse, JSONResponse
 
 from bosh_mow import __version__
+from bosh_mow.ai import status
+from bosh_mow.ai.ollama import MODEL as LOCAL_MODEL
+from bosh_mow.ai.status import ClaudeState, claude_state, local_state, waiting_tasks
+from bosh_mow.content import translation
 from bosh_mow.content.preparation import (
     ExercisesState,
     PreparationState,
@@ -56,6 +60,7 @@ from bosh_mow.content.user_questions import (
     remove_user_question,
     retry_completion,
 )
+from bosh_mow.db.backup import back_up, last_backup
 from bosh_mow.db.connection import connect
 from bosh_mow.exams import taking
 from bosh_mow.exams.contests import contest
@@ -177,16 +182,20 @@ def create_app(
     grade: Grader | None = None,
     schedule: Callable[[Settings], None] | None = None,
     explain: Explainer | None = None,
+    local_models: Callable[[], list[str] | None] | None = None,
 ) -> FastAPI:
     """The API, working on the data in `folder`; `grade` grades the open answers at
     once (T6), and without it they cannot be sent; `schedule` asks Windows for the
     reminder of the plan (R25), and without it nothing is asked; `explain` answers the
-    requests to the assistant of the reader (T10), and without it none is answered."""
+    requests to the assistant of the reader (T10), and without it none is answered;
+    `local_models` lists the models that Ollama has, and without it the local model is
+    taken as not running."""
     app = FastAPI(title="Bosh mow", version=__version__)
     app.state.folder = folder
     app.state.grade = grade
     app.state.schedule = schedule
     app.state.explain = explain
+    app.state.local_models = local_models
     app.include_router(router)
     app.add_exception_handler(ValueError, _broken_rule)
     return app
@@ -231,11 +240,64 @@ def write_settings(settings: Settings, db: Database, request: Request) -> Settin
     """Save the settings; Windows is asked first when the reminder changes, and
     nothing is saved if it refuses."""
     check_settings(settings)
+    before = get_settings(db)
     schedule = request.app.state.schedule
-    if schedule is not None and to_schedule(get_settings(db), settings):
+    if schedule is not None and to_schedule(before, settings):
         schedule(settings)
     save_settings(db, settings)
+    if before is not None and before.translate != settings.translate:
+        if settings.translate:
+            translation.queue_missing(db)  # T9: what is not translated yet
+        else:
+            translation.stop_translations(db)  # what waits is dropped
     return settings
+
+
+# Paramètres: the AIs as they are, without spending a call
+
+
+@dataclass(frozen=True)
+class AIState:
+    local: str  # ready, missing (Ollama runs without the model) or off
+    claude: ClaudeState
+    waiting_for_claude: int  # the tasks not done yet, for Claude…
+    translations_waiting: int  # … and for the local model (T9)
+
+
+@router.get("/ai")
+def read_ai(db: Database, folder: Folder, request: Request) -> AIState:
+    """The local model as Ollama lists it, Claude as its last call in the log tells,
+    and the tasks still to do."""
+    models = request.app.state.local_models
+    for_claude, for_local = waiting_tasks(db, {translation.TASK})
+    return AIState(
+        local_state(models() if models else None, LOCAL_MODEL),
+        claude_state(folder.ai_log, status.claude_installed()),
+        for_claude,
+        for_local,
+    )
+
+
+# Paramètres, Données: the data folder and its backups
+
+
+@dataclass(frozen=True)
+class DataState:
+    folder: str
+    last_backup: datetime | None  # in local time
+
+
+@router.get("/data")
+def read_data(folder: Folder) -> DataState:
+    """Where the data is, and when it was last copied."""
+    return DataState(str(folder.root), last_backup(folder.backups))
+
+
+@router.post("/data/backup")
+def save_backup(folder: Folder) -> DataState:
+    """Copy the database now (« Sauvegarder maintenant »)."""
+    back_up(folder.database, folder.backups, datetime.now())
+    return read_data(folder)
 
 
 # The French of what Claude writes in English (T9)

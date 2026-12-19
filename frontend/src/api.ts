@@ -11,6 +11,9 @@ export type Settings = {
   weekday_start: number // the hour each evening starts, in minutes after midnight (R36)
   weekend_start: number
   reminder: boolean // a Windows notification at the hour of the plan (R25)
+  translate: boolean // questions shown in French, translated by the local model (T9)
+  fullscreen: boolean // a study session in full screen (R16)
+  sound: boolean // a sound at the end of the clocks of a session
 }
 
 export type Role = 'core' | 'secondary'
