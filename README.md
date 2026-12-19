@@ -8,12 +8,12 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
 [FSRS](https://github.com/open-spaced-repetition/py-fsrs); the AI features use Claude
 (through Claude Code) and a local model with Ollama.
 
-> **Status:** early development. The first five parts are ready: setting up a subject from
-> its files, studying it with questions written by Claude and reviewed with spaced
-> repetition, grading every kind of answer, by the code or by Claude, practising with
-> exercises solved step by step, and taking timed exams graded by Claude. The statistics,
-> the planning, and the reader with its assistant, from the sixth part, are ready too;
-> settings and translation come next.
+> **Status:** all the parts planned for the first version are ready: setting up a
+> subject from its files, studying it with questions written by Claude and reviewed with
+> spaced repetition, grading every kind of answer, by the code or by Claude, practising
+> with exercises solved step by step, taking timed exams graded by Claude, the
+> statistics, the planning, the reader with its assistant, and the settings, with the
+> questions translated into French by the local model.
 
 ## What it does today
 
@@ -200,18 +200,37 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
   the local model answers, and says so. The assistant is not offered over the pretest
   and the test of a new notion.
 
-Coming next: settings and translation.
+### Settings and translation
+
+- **Questions in French:** Claude writes the questions, exercises and exams in English;
+  the local model translates them into French in the background, keeping the code, the
+  formulas, the numbers and the glossary terms of the subject as they are, and each
+  translation is checked before it is kept. They show in French wherever they appear,
+  with "Voir l'original" to read the English; one not translated yet stays in English.
+  The questions generated earlier are translated too, those due soonest first.
+- **Settings page:** the state of each AI without spending a call (the local model as
+  Ollama lists it, Claude as its last call tells) and the tasks still waiting; who does
+  what; switches for the translation, the full screen of the sessions, the reminder and
+  a discreet sound when a clock of a session ends; the hours, kept by the planning; the
+  light theme (a dark one comes later); the version.
+- **Your data:** the data folder, opened in the file explorer in one click. The database
+  is copied once a day when the app starts, and whenever you ask; the last ten copies
+  are kept.
 
 ## How it works
 
 - One Python app: a local FastAPI server, on 127.0.0.1 only, and a pywebview window that
   shows the React interface.
-- Your data stays on your computer, in `%LOCALAPPDATA%\BoshMow`: the SQLite database, an
-  untouched copy of each imported file, and a log of the AI calls.
+- Your data stays on your computer, in `%LOCALAPPDATA%\BoshMow`: the SQLite database and
+  its backups, an untouched copy of each imported file, and a log of the AI calls.
 - Claude is called through `claude -p` with your Claude subscription, never with an API
   key. It runs without any tool, settings or MCP server: it only sees what the app sends.
-  AI tasks run in the background, one at a time, and wait while Claude is unavailable. A
-  call that runs too long is tried once more, then its task is reported as failed.
+  Claude's tasks run in the background, one at a time, and wait while Claude is
+  unavailable. A call that runs too long is tried once more, then its task is reported
+  as failed.
+- Translations have their own background queue, on the local model: they never wait for
+  Claude, nor delay its tasks. Each English text is translated once and kept, for every
+  question that holds it.
 - A chapter is prepared in short calls: its notions first, then, once you validate them,
   the questions of each notion and then its exercises, one call each.
 - An exam is written in short calls too: one per chapter, with the questions you have
@@ -235,6 +254,8 @@ Coming next: settings and translation.
 - The assistant answers in its own thread, like an open answer, with the last exchanges
   of the passage, never behind a background task; each exchange is kept with its page
   and its notion.
+- A backup goes through the backup API of SQLite, so that a copy is whole even while
+  the app writes.
 
 ## Requirements
 
@@ -243,8 +264,9 @@ Coming next: settings and translation.
 - Node.js 22.22 or newer
 - [Claude Code](https://claude.com/claude-code), signed in with a Claude subscription, for
   the AI features.
-- Optional: [Ollama](https://ollama.com) with the `qwen3.5:4b` model, which grades open
-  answers when Claude is unavailable.
+- Optional: [Ollama](https://ollama.com) with the `qwen3.5:4b` model, which translates
+  the questions into French, and grades open answers and explains passages when Claude
+  is unavailable.
 
 ## Getting started
 
