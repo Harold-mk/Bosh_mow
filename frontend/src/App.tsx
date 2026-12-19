@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router'
 import { getSettings, messageOf, type Settings } from './api.ts'
 import { Layout } from './components/Layout.tsx'
 import { Notice } from './components/Notice.tsx'
+import { wantFullscreen } from './fullscreen.ts'
 import { ChapterScreen } from './screens/chapter/ChapterScreen.tsx'
 import { EvaluationsScreen } from './screens/evaluations/EvaluationsScreen.tsx'
 import { ExamScreen } from './screens/exam/ExamScreen.tsx'
@@ -13,10 +14,12 @@ import { PlanningScreen } from './screens/planning/PlanningScreen.tsx'
 import { ReaderScreen } from './screens/reader/ReaderScreen.tsx'
 import { ResultScreen } from './screens/result/ResultScreen.tsx'
 import { SessionScreen } from './screens/session/SessionScreen.tsx'
+import { SettingsScreen } from './screens/settings/SettingsScreen.tsx'
 import { StatsScreen } from './screens/stats/StatsScreen.tsx'
 import { SubjectScreen } from './screens/subject/SubjectScreen.tsx'
 import { SubjectsScreen } from './screens/subjects/SubjectsScreen.tsx'
 import { WelcomeScreen } from './screens/welcome/WelcomeScreen.tsx'
+import { wantSound } from './sound.ts'
 
 /** The settings are read once, at start: without them, the first launch is not done. */
 type Start =
@@ -34,6 +37,13 @@ export function App() {
       (reason: unknown) => setStart({ kind: 'error', message: messageOf(reason) }),
     )
   }, [])
+
+  // The full screen and the sound of the sessions follow the Paramètres.
+  const chosen = start.kind === 'ready' ? start.settings : null
+  useEffect(() => {
+    wantFullscreen(chosen?.fullscreen ?? true)
+    wantSound(chosen?.sound ?? false)
+  }, [chosen])
 
   if (start.kind === 'loading') return null
   if (start.kind === 'error') {
@@ -78,6 +88,7 @@ export function App() {
           <Route path="/evaluations" element={<EvaluationsScreen />} />
           <Route path="/planning" element={<PlanningScreen />} />
           <Route path="/statistiques" element={<StatsScreen />} />
+          <Route path="/parametres" element={<SettingsScreen />} />
         </Route>
         <Route path="*" element={<Navigate to="/accueil" replace />} />
       </Routes>

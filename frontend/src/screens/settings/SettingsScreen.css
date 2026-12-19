@@ -1,0 +1,132 @@
+/* Paramètres: two columns, the AIs and the switches on the left, the theme, the data
+   and the version on the right, as the mockup. */
+.settings-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.settings-column {
+  flex: 2 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-column.wide {
+  flex: 3 1 480px;
+}
+
+.settings-section {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The sections of the right column: their parts spaced, without lines. */
+.settings-section.roomy {
+  gap: 10px;
+}
+
+.settings-intro {
+  margin: 0 0 8px;
+}
+
+/* A setting: its name and what it does, then its switch or its link. */
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.settings-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-row-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.settings-engine-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The state of an AI: a dot, black when it is ready, gray when it is not. */
+.settings-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.settings-status span {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-border);
+}
+
+.settings-status.ok {
+  color: var(--color-text);
+}
+
+.settings-status.ok span {
+  background: var(--color-text);
+}
+
+.settings-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--color-line);
+}
+
+.settings-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.settings-route span {
+  color: var(--color-text-secondary);
+}
+
+.settings-route strong {
+  font-weight: 500;
+  text-align: right;
+}
+
+.settings-text,
+.settings-about {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-folder {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--color-background);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.settings-section .hint {
+  margin: 0;
+}

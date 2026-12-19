@@ -19,8 +19,8 @@ type Props = {
   minutes: number | undefined // studied today; undefined while unknown
 }
 
-/** The main menu, then the card of the minimum of the day. It lists only the screens
- *  that exist: the others come with their lots. */
+/** The main menu, then the card of the minimum of the day, and the Paramètres at the
+ *  bottom. */
 export function Sidebar({ collapsed, onToggle, minutes }: Props) {
   const toggle = collapsed ? 'Afficher le menu' : 'Réduire le menu'
   return (
@@ -52,6 +52,15 @@ export function Sidebar({ collapsed, onToggle, minutes }: Props) {
       ))}
       <div className="sidebar-space" />
       {minutes !== undefined && <MinimumCard minutes={minutes} collapsed={collapsed} />}
+      <NavLink
+        to="/parametres"
+        className="sidebar-link"
+        title={collapsed ? 'Paramètres' : undefined}
+        aria-label={collapsed ? 'Paramètres' : undefined}
+      >
+        <Icon name="sliders" />
+        {!collapsed && 'Paramètres'}
+      </NavLink>
     </nav>
   )
 }

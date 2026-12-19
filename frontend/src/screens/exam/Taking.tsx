@@ -14,6 +14,7 @@ import { Notice } from '../../components/Notice.tsx'
 import { evaluationTitle } from '../../evaluations.ts'
 import { count, duration } from '../../format.ts'
 import { French, OriginalToggle, useFrench, useShown } from '../../french.tsx'
+import { useChime } from '../../sound.ts'
 import { notForShortcuts } from '../../study.ts'
 import { Chrono } from '../session/Chrono.tsx'
 import { FocusHeader } from '../session/FocusHeader.tsx'
@@ -58,6 +59,7 @@ export function Taking({ exam, onHandedIn }: Props) {
     return () => clearInterval(timer)
   }, [])
   const left = Math.max(0, Math.ceil((deadline - now) / 1000))
+  useChime(left === 0) // « Son à la fin des chronos »
 
   const atZero = useEffectEvent(() => void handIn(true))
   useEffect(() => {

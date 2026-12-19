@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { type Evening, getPlanning, messageOf, type PlannedSlot } from '../../api.ts'
 import { Icon } from '../../components/Icon.tsx'
 import { useSettings } from '../../components/Layout.tsx'
@@ -23,7 +23,9 @@ export function PlanningScreen() {
   const [monday, setMonday] = useState(thisMonday)
   const [evenings, setEvenings] = useState<Evening[]>()
   const [chosen, setChosen] = useState<Choice>()
-  const [editing, setEditing] = useState(false)
+  // « Modifier dans le planning » of the Paramètres opens its settings at once.
+  const asked = useLocation().state as { editing?: boolean } | null
+  const [editing, setEditing] = useState(asked?.editing === true)
   const [error, setError] = useState<string>()
 
   // Read again for another week, and as soon as an hour or a duration changes.

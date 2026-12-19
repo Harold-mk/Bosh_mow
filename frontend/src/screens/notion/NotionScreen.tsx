@@ -19,6 +19,7 @@ import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { French, OriginalToggle, useFrench, useShown } from '../../french.tsx'
 import { setFullscreen } from '../../fullscreen.ts'
+import { useChime } from '../../sound.ts'
 import { AwayCheck } from '../session/AwayCheck.tsx'
 import { Bilan, type Sitting } from '../session/Bilan.tsx'
 import { Chrono } from '../session/Chrono.tsx'
@@ -146,6 +147,7 @@ export function NotionScreen() {
   const total = STEPS[step].seconds
   const left = Math.min(total, Math.max(0, total - Math.floor((now - stepStart) / 1000)))
   const timeUp = left === 0
+  useChime(timeUp) // a step or the pause ends: « Son à la fin des chronos »
 
   // R15: at the end of the pause, the next notion starts, with its question of reprise.
   useEffect(() => {

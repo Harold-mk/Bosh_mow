@@ -2,7 +2,8 @@ import './Segmented.css'
 
 type Props<T> = {
   label: string // what is chosen, for screen readers
-  options: { value: T; label: string; count?: number }[] // count: shown after the label
+  options: { value: T; label: string; count?: number; disabled?: boolean }[] // count: shown
+  // after the label; disabled: not offered yet, such as the dark theme
   value: T
   onChange: (value: T) => void
   small?: boolean
@@ -27,6 +28,7 @@ export function Segmented<T extends string | number>({
           type="button"
           role="radio"
           aria-checked={option.value === value}
+          disabled={option.disabled}
           onClick={() => onChange(option.value)}
         >
           {option.label}

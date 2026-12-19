@@ -299,6 +299,43 @@ export function getSettings(): Promise<Settings | null> {
   return request('GET', '/settings')
 }
 
+/** The app, for À propos. */
+export function getHealth(): Promise<{ status: string; version: string }> {
+  return request('GET', '/health')
+}
+
+/** Claude as its last call in the log of the AI calls tells: no call is spent. */
+export type ClaudeState = {
+  installed: boolean // Claude Code is found on this computer
+  last_call: string | null // UTC; null: never asked yet
+  answered: boolean | null // whether it answered then
+  detail: string // why it did not
+}
+
+/** The AIs as they are (Paramètres). */
+export type AIState = {
+  local: 'ready' | 'missing' | 'off' // missing: Ollama runs without the model
+  claude: ClaudeState
+  waiting_for_claude: number // the tasks not done yet, for Claude…
+  translations_waiting: number // … and for the local model (T9)
+}
+
+export function getAI(): Promise<AIState> {
+  return request('GET', '/ai')
+}
+
+/** The data folder, and when the database was last copied, in local time. */
+export type DataState = { folder: string; last_backup: string | null }
+
+export function getData(): Promise<DataState> {
+  return request('GET', '/data')
+}
+
+/** « Sauvegarder maintenant »: a copy of the database, the last ten kept. */
+export function backUp(): Promise<DataState> {
+  return request('POST', '/data/backup')
+}
+
 /** The French of texts written in English by Claude, those already translated by the
  *  local model (T9), by their English; none while translation is off. */
 export function getFrench(texts: string[]): Promise<Record<string, string>> {

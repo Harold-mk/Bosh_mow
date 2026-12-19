@@ -55,3 +55,8 @@
   border-radius: 13px;
   font-size: 12px;
 }
+
+.segmented button:disabled {
+  color: var(--color-disabled-text);
+  cursor: default;
+}

@@ -18,6 +18,7 @@ import { Icon } from '../../components/Icon.tsx'
 import { Notice } from '../../components/Notice.tsx'
 import { count } from '../../format.ts'
 import { setFullscreen } from '../../fullscreen.ts'
+import { useChime } from '../../sound.ts'
 import { SESSION_SECONDS } from '../../study.ts'
 import { ReaderOverlay } from '../reader/ReaderOverlay.tsx'
 import { AwayCheck } from './AwayCheck.tsx'
@@ -89,6 +90,7 @@ export function SessionScreen() {
   const elapsed = session ? Math.floor((now - session.startedAt) / 1000) : 0
   const left = Math.min(SESSION_SECONDS, Math.max(0, SESSION_SECONDS - elapsed))
   const timeUp = left === 0
+  useChime(timeUp) // « Son à la fin des chronos »
 
   async function run(action: () => Promise<void>) {
     if (working.current) return
