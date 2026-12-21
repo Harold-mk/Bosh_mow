@@ -1,6 +1,8 @@
-r"""The data folder of the app: %LOCALAPPDATA%\BoshMow, outside the repository."""
+r"""The data folder of the app: %LOCALAPPDATA%\BoshMow, outside the repository; and
+where the app finds its own files: the built interface and the prompts."""
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,3 +41,11 @@ class DataFolder:
 def default_data_folder() -> DataFolder:
     r"""%LOCALAPPDATA%\BoshMow."""
     return DataFolder(Path(os.environ["LOCALAPPDATA"]) / "BoshMow")
+
+
+def app_files() -> Path:
+    """Where the app finds its own files (frontend/dist, prompts): the root of the
+    repository from the sources, the folder PyInstaller unpacks them in once the app
+    is built."""
+    built = getattr(sys, "_MEIPASS", None)
+    return Path(built) if built else Path(__file__).resolve().parents[2]

@@ -16,7 +16,9 @@ from typing import Any, Protocol
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
-PROMPTS_DIR = Path(__file__).resolve().parents[3] / "prompts"
+from bosh_mow.paths import app_files
+
+PROMPTS_DIR = app_files() / "prompts"
 
 
 class EngineUnavailable(Exception):

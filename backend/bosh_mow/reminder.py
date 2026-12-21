@@ -2,11 +2,11 @@
 notification that says the plan, unless the minimum session is already done, or the
 app is open, which then reminds it itself.
 
-Two scheduled tasks of Windows, one for the weekdays and one for the weekend, run
-`python -m bosh_mow --reminder` at the hour of their evenings. A click on the
-notification opens the app through the address boshmow:, known to Windows for this
-user only. Nothing to install: schtasks, PowerShell and the registry of the user come
-with Windows.
+Two scheduled tasks of Windows, one for the weekdays and one for the weekend, run the
+app with --reminder at the hour of their evenings: the built app itself, or
+`pythonw -m bosh_mow` from the sources. A click on the notification opens the app
+through the address boshmow:, known to Windows for this user only. Nothing to
+install: schtasks, PowerShell and the registry of the user come with Windows.
 """
 
 import base64
@@ -14,7 +14,7 @@ import sqlite3
 import subprocess
 import sys
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -146,11 +146,46 @@ def show_toast(text: str) -> None:
     )
 
 
-def program(*arguments: str) -> str:
-    """The command that runs the app, without a console window."""
-    windowless = Path(sys.executable).with_name("pythonw.exe")
-    python = windowless if windowless.exists() else Path(sys.executable)
+def command_line(executable: Path, built: bool, arguments: Sequence[str]) -> str:
+    """The command that runs the app without a console window: the built app itself
+    (PyInstaller), else the Python of its environment with no window, pythonw."""
+    if built:
+        return subprocess.list2cmdline([str(executable), *arguments])
+    windowless = executable.with_name("pythonw.exe")
+    python = windowless if windowless.exists() else executable
     return subprocess.list2cmdline([str(python), "-m", "bosh_mow", *arguments])
+
+
+def program(*arguments: str) -> str:
+    """The command that runs the app now running, without a console window."""
+    built = bool(getattr(sys, "frozen", False))
+    return command_line(Path(sys.executable), built, arguments)
+
+
+def follow_program(settings: Settings) -> None:
+    """At the start of the app: when the reminder is on but Windows would start
+    another program for it (the app built since, or moved), ask Windows again, so
+    that its tasks and the notification start the program running now. If Windows
+    refuses, the app starts all the same, the reminder keeping its last program."""
+    if not settings.reminder or _registered_program() == program():
+        return
+    try:
+        schedule(settings)
+    except (OSError, ValueError):
+        pass  # switching the reminder off and on again in Paramètres sets it
+
+
+def _registered_program() -> str | None:
+    """The command the address boshmow: runs, None if it is not set."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, rf"Software\Classes\{PROTOCOL}\shell\open\command"
+        ) as key:
+            return str(winreg.QueryValueEx(key, "")[0])
+    except OSError:
+        return None
 
 
 def _register_protocol(command: str) -> None:

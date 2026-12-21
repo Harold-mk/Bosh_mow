@@ -3,16 +3,21 @@ for, the notification, and when it is shown. Neither schtasks nor PowerShell nor
 registry is called: the commands and the text are checked."""
 
 import sqlite3
+import subprocess
 from dataclasses import asdict, replace
 from datetime import date
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
+from bosh_mow import reminder
 from bosh_mow.api import create_app
 from bosh_mow.paths import DataFolder
 from bosh_mow.reminder import (
     app_open,
+    command_line,
+    follow_program,
     remind,
     task_commands,
     to_schedule,
@@ -44,6 +49,59 @@ def test_r25_a_task_a_week_part_at_the_hour_of_its_evenings() -> None:
         "pythonw.exe -m bosh_mow --reminder",
     ]
     assert weekend[8:11] == ["SAT,SUN", "/ST", "10:00"]
+
+
+def test_r25_the_built_app_runs_itself_for_the_reminder() -> None:
+    built = Path(r"C:\Apps\Bosh mow\Bosh mow.exe")
+
+    assert command_line(built, True, ["--reminder"]) == (
+        r'"C:\Apps\Bosh mow\Bosh mow.exe" --reminder'
+    )
+    assert command_line(built, True, []) == r'"C:\Apps\Bosh mow\Bosh mow.exe"'
+
+
+def test_r25_from_the_sources_the_reminder_runs_python_without_a_window(
+    tmp_path: Path,
+) -> None:
+    python = tmp_path / "python.exe"
+    alone = subprocess.list2cmdline([str(python), "-m", "bosh_mow"])
+    assert command_line(python, False, []) == alone  # no pythonw.exe beside it
+
+    (tmp_path / "pythonw.exe").touch()
+
+    windowless = tmp_path / "pythonw.exe"
+    assert command_line(python, False, ["--reminder"]) == subprocess.list2cmdline(
+        [str(windowless), "-m", "bosh_mow", "--reminder"]
+    )
+
+
+def test_r25_at_its_start_the_app_moves_the_reminder_to_itself(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[Settings] = []
+    monkeypatch.setattr(reminder, "schedule", asked.append)  # Windows is not asked
+    monkeypatch.setattr(reminder, "program", lambda: '"Bosh mow.exe"')
+    registered = {"command": "pythonw.exe -m bosh_mow"}
+    monkeypatch.setattr(reminder, "_registered_program", lambda: registered["command"])
+
+    follow_program(ON)  # the reminder starts the sources: the built app takes it
+    registered["command"] = '"Bosh mow.exe"'
+    follow_program(ON)  # it already starts this app
+    follow_program(PLAN)  # no reminder
+
+    assert asked == [ON]
+
+
+def test_r25_the_app_starts_even_if_windows_refuses_the_reminder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(settings: Settings) -> None:
+        raise ValueError("Le rappel n'a pas pu être programmé dans Windows.")
+
+    monkeypatch.setattr(reminder, "schedule", refuse)
+    monkeypatch.setattr(reminder, "_registered_program", lambda: None)
+
+    follow_program(ON)  # no error: the reminder keeps its last program
 
 
 def test_the_tasks_go_when_the_reminder_is_switched_off() -> None:

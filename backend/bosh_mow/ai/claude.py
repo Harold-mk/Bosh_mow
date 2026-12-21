@@ -22,6 +22,7 @@ SYSTEM_PROMPT = (
     "You are a component of a study app. Follow the instructions and answer only "
     "with the requested JSON."
 )
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Windows only
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,9 @@ class ClaudeEngine:
                     cwd=empty_folder,
                     timeout=self.timeout_seconds,
                     check=False,
+                    # Started by an app with no console (the built app), Claude Code
+                    # would open one for each call.
+                    creationflags=NO_WINDOW,
                 )
             except FileNotFoundError as error:
                 raise EngineUnavailable("Claude Code n'est pas installé.") from error

@@ -2,6 +2,7 @@
 window."""
 
 import argparse
+import ctypes
 import mimetypes
 import os
 import socket
@@ -29,7 +30,8 @@ from bosh_mow.db.connection import connect
 from bosh_mow.db.migrate import apply_migrations
 from bosh_mow.exams import contests, marking, planning
 from bosh_mow.grading.open_answers import grade_open, grade_with_fallback
-from bosh_mow.paths import default_data_folder
+from bosh_mow.paths import app_files, default_data_folder
+from bosh_mow.settings import get_settings
 from bosh_mow.study import assistant, claims, gradings
 from bosh_mow.subjects import descriptions, proposal
 
@@ -44,9 +46,13 @@ TRANSLATION_TIMEOUT = 300
 # fixed port (see frontend/vite.config.ts).
 DEV_API_PORT = 8765
 DEV_FRONTEND_URL = "http://localhost:5173"
-FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+FRONTEND_DIST = app_files() / "frontend" / "dist"
 # The logo of the app (docs/charte.md), on its window and in the taskbar.
 ICON = Path(__file__).with_name("icon.ico")
+# Windows groups the windows of an app in the taskbar under this name, which the
+# shortcuts of the app carry too: the window shows there with its own icon, not
+# among those of Python.
+APP_ID = "BoshMow"
 
 
 def serve_frontend(api: FastAPI, folder: Path) -> None:
@@ -105,6 +111,9 @@ def main() -> None:
         preparation.request_missing_exercises(connection)  # notions prepared before T3
         planning.catch_up(connection, date.today(), datetime.now(UTC))  # T7, T8
         translation.queue_missing(connection)  # T9: what is not translated yet
+        settings = get_settings(connection)
+    if settings is not None:
+        reminder.follow_program(settings)  # the reminder starts the program running
     # An open answer is graded at once by Claude, or by the local model when Claude
     # cannot (D6); Claude alone checks those gradings later, and judges the claims.
     # The assistant of the reader answers the same way (T10).
@@ -158,6 +167,7 @@ def main() -> None:
     start_server(api, port)
     # While it is open, the app reminds the plan itself, not Windows (R25).
     folder.running.write_text(str(port))
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     webview.create_window("Bosh mow", url, js_api=WindowApi(folder.root))
     webview.start(icon=str(ICON))  # returns when the window is closed: the app ends
     folder.running.unlink(missing_ok=True)
