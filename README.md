@@ -199,6 +199,10 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
   "Ajouter à ma file" makes it one of your own questions. When Claude is unavailable,
   the local model answers, and says so. The assistant is not offered over the pretest
   and the test of a new notion.
+- **A conversation on the document:** the "Assistant" button opens the panel without a
+  passage. Each question you ask goes with the page you are reading, and Claude answers
+  from it, the notions and the objectives of its chapter; the quick actions then follow
+  its last reply. "Nouvelle conversation" starts again from nothing.
 
 ### Settings and translation
 
@@ -285,6 +289,24 @@ cd ..
 # 3. Launch the app
 python -m bosh_mow
 ```
+
+## Building the app
+
+The app can be built as a Windows program with [PyInstaller](https://pyinstaller.org),
+installed with the dev dependencies:
+
+```powershell
+cd frontend ; npm run build ; cd ..
+pyinstaller bosh_mow.spec --noconfirm
+```
+
+This makes `dist\Bosh mow\`, about 140 MB: `Bosh mow.exe` and the `_internal` folder
+beside it, which it needs. The program runs without Python or Node.js, in its own
+window and with its own icon in the taskbar; WebView2, Claude Code and Ollama are still
+those of the computer. It uses the same data as the app launched from the sources, in
+`%LOCALAPPDATA%\BoshMow`; when the reminder is on, the app last opened, the program or
+the sources, is the one Windows starts. With no console, the program shows no errors:
+to read them, launch the app from the sources.
 
 ## Development
 

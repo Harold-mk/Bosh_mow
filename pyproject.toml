@@ -25,6 +25,7 @@ dev = [
     "pytest",
     "ruff",
     "httpx2",
+    "pyinstaller",  # builds dist/Bosh mow/Bosh mow.exe (bosh_mow.spec)
 ]
 
 [tool.hatch.build.targets.wheel]

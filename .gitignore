@@ -19,5 +19,9 @@ __pycache__/
 node_modules/
 frontend/dist/
 
+# The built app (bosh_mow.spec)
+/build/
+/dist/
+
 # IDE
 .idea/
