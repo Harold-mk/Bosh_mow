@@ -1,349 +1,375 @@
 # Bosh mow
 
-A personal, local and free desktop app to learn your courses: import your course PDFs,
-answer AI-generated questions, review them with spaced repetition and test yourself with exams.
+Une application de bureau personnelle, locale et gratuite pour apprendre ses cours : importez
+vos PDF de cours, répondez à des questions écrites par l'IA, révisez-les en répétition
+espacée et testez-vous avec des évaluations.
 
-Everything runs on your computer and the interface is in French. Built with Python (FastAPI,
-SQLite), React + TypeScript and pywebview, and packaged as a Windows program with
-PyInstaller. Spaced repetition uses
-[FSRS](https://github.com/open-spaced-repetition/py-fsrs); the AI features use Claude
-(through Claude Code) and a local model with Ollama.
+Tout tourne sur votre ordinateur et l'interface est en français. L'application est écrite en
+Python (FastAPI, SQLite), React + TypeScript et pywebview, et emballée en programme Windows
+avec PyInstaller. La répétition espacée utilise
+[FSRS](https://github.com/open-spaced-repetition/py-fsrs) ; les fonctions d'IA utilisent
+Claude (par Claude Code) et un modèle local avec Ollama.
 
-> **Status:** all the parts planned for the first version are ready: setting up a
-> subject from its files, studying it with questions written by Claude and reviewed with
-> spaced repetition, grading every kind of answer, by the code or by Claude, practising
-> with exercises solved step by step, taking timed exams graded by Claude, the
-> statistics, the planning, the reader with its assistant, and the settings, with the
-> questions translated into French by the local model. Since its first real use, the
-> assistant also holds a conversation on the document being read, and the app is built
-> as a Windows program, `Bosh mow.exe`, with its icon and its shortcuts.
+> **État :** tout ce que prévoyait la première version est prêt : préparer une matière à
+> partir de ses fichiers, l'étudier avec des questions écrites par Claude et révisées en
+> répétition espacée, corriger tous les types de réponses, par le code ou par Claude,
+> s'entraîner avec des exercices résolus pas à pas, passer des évaluations chronométrées
+> corrigées par Claude, les statistiques, le planning, le lecteur et son assistant, et les
+> paramètres, avec les questions traduites en français par le modèle local. Depuis sa
+> première vraie utilisation, l'assistant converse aussi sur le document lu, et
+> l'application existe en programme Windows, `Bosh mow.exe`, avec son icône et ses
+> raccourcis.
 
-## What it does today
+## Ce que fait l'application
 
-### Setting up a subject
+### Préparer une matière
 
-- **First launch:** three study habits, your study time per day (weekdays and weekends) and
-  an "if… then…" plan that anchors your daily session.
-- **New subject:** give it a name and an exam date, then drop your books (PDF) and notes
-  (Markdown). Each file is read on your computer, without AI: its text, its outline
-  (bookmarks, Markdown titles, or titles guessed from their size) and the pages that are
-  mostly images.
-- **Claude's proposal:** from the outline, or the text, of your files, Claude proposes up to
-  5 objectives ("Être capable de…") and a split into chapters that covers every page. You
-  correct everything before it is saved: objectives, chapter titles, and which chapters are
-  core or secondary. Each answer is checked against the rules of its task, and asked again
-  once if it breaks one.
-- **Without Claude:** when Claude is unavailable (offline, plan limit), you write your
-  objectives yourself; the proposal comes later, when Claude is back.
-- **Slides:** once the chapters are validated, Claude describes in text the pages that are
-  mostly images or diagrams, in the background, so that the questions to come cover the
-  whole course.
-- **Your subjects:** the list of subjects, closest exam first, and the page of each subject
-  with the days left until the exam, its objectives, chapters and documents.
+- **Premier lancement :** trois habitudes d'étude, votre temps d'étude par jour (en semaine
+  et le week-end) et un plan « si… alors… » qui ancre votre séance quotidienne.
+- **Nouvelle matière :** donnez-lui un nom et une date d'examen, puis déposez vos livres
+  (PDF) et vos notes (Markdown). Chaque fichier est lu sur votre ordinateur, sans IA : son
+  texte, son plan (signets, titres Markdown, ou titres devinés d'après leur taille) et les
+  pages faites surtout d'images.
+- **La proposition de Claude :** à partir du plan, ou du texte, de vos fichiers, Claude
+  propose jusqu'à 5 objectifs (« Être capable de… ») et un découpage en chapitres qui couvre
+  toutes les pages. Vous corrigez tout avant l'enregistrement : les objectifs, les titres
+  des chapitres, et quels chapitres sont essentiels ou secondaires. Chaque réponse est
+  contrôlée selon les règles de sa tâche, et redemandée une fois si elle en enfreint une.
+- **Sans Claude :** quand Claude n'est pas disponible (hors ligne, limite de l'abonnement),
+  vous écrivez vos objectifs vous-même ; la proposition vient plus tard, au retour de
+  Claude.
+- **Diapositives :** une fois les chapitres validés, Claude décrit en texte, en
+  arrière-plan, les pages faites surtout d'images ou de schémas, pour que les questions à
+  venir couvrent tout le cours.
+- **Vos matières :** la liste des matières, l'examen le plus proche en premier, et la page
+  de chaque matière avec les jours restants avant l'examen, ses objectifs, ses chapitres et
+  ses documents.
 
-### Studying
+### Étudier
 
-- **Notions and questions:** once the chapters are validated, Claude cuts the first chapter
-  into notions, the ideas to learn, each with its pages. You validate them, renaming any
-  title, then Claude writes the questions of each notion in the background. The next
-  chapter is prepared when you start the last prepared one, or when you ask for it.
-  "Signaler" removes a wrong question.
-- **The daily review:** the questions due today, mixing your subjects, in a 15-minute
-  full-screen session. You say how sure you were of each answer ("Sûr", "Hésitant", "Au
-  hasard"): with its grading, this sets the next review date with FSRS. A missed question
-  comes back later in the session; what is left after 15 minutes waits for the next day.
-- **A new notion:** after the review, the next notion of the subject furthest behind its
-  final exam:
-  a warm-up question on a notion already learned, two pretest questions, a guided reading
-  of its pages (the text is hidden after 10 minutes: you look for the answers from memory),
-  a test of its five review questions, the "why?" one last, its exercises, then a 5-minute
-  break before the next notion.
-- **Focus:** a "Ne pas déranger" check and full screen before each session, a parking for
-  passing thoughts (P key) sorted at the end, and "J'ai décroché" when your mind wanders.
-- **Home:** the session of the day, the questions due today and your successful days, the
-  days when the minimum session was done; the sidebar shows today's minutes toward that
-  15-minute minimum. No screen counts missed days or late questions: the app only warns
-  before a second missed day in a row, and after an absence it proposes the minimum
-  session alone.
-- **Reader:** the original pages of your PDFs, with their outline, page navigation and
-  zoom, opened from a subject or a chapter. From a correction ("Voir le cours") or the
-  guided reading, it opens at the right page over the session, which waits underneath.
+- **Notions et questions :** une fois les chapitres validés, Claude découpe le premier
+  chapitre en notions, les idées à apprendre, chacune avec ses pages. Vous les validez, en
+  renommant au besoin un titre, puis Claude écrit en arrière-plan les questions de chaque
+  notion. Le chapitre suivant est préparé quand vous commencez le dernier chapitre prêt, ou
+  quand vous le demandez. « Signaler » retire une question fausse.
+- **La révision du jour :** les questions dues aujourd'hui, toutes matières mêlées, dans une
+  séance de 15 minutes en plein écran. Vous dites à quel point vous étiez sûr de chaque
+  réponse (« Sûr », « Hésitant », « Au hasard ») : avec sa correction, cela fixe la
+  prochaine date de révision avec FSRS. Une question manquée revient plus tard dans la
+  séance ; ce qui reste après 15 minutes attend le lendemain.
+- **Une nouvelle notion :** après la révision, la notion suivante de la matière la plus en
+  retard sur son examen final : une question d'échauffement sur une notion déjà apprise,
+  deux questions de prétest, une lecture guidée de ses pages (le texte est masqué au bout de
+  10 minutes : vous cherchez les réponses de mémoire), un test de ses cinq questions de
+  révision, celle du « pourquoi ? » en dernier, ses exercices, puis une pause de 5 minutes
+  avant la notion suivante.
+- **Concentration :** une case « Ne pas déranger » et le plein écran avant chaque séance, un
+  parking pour les pensées qui passent (touche P), trié à la fin, et « J'ai décroché » quand
+  l'esprit s'échappe.
+- **Accueil :** la séance du jour, les questions dues aujourd'hui et vos jours réussis, ceux
+  où la séance minimum a été faite ; la barre latérale montre les minutes du jour vers ce
+  minimum de 15 minutes. Aucun écran ne compte les jours manqués ni les questions en
+  retard : l'application prévient seulement avant un deuxième jour manqué de suite, et
+  après une absence elle propose la séance minimum seule.
+- **Lecteur :** les pages d'origine de vos PDF, avec leur plan, la navigation entre les
+  pages et le zoom, ouvert depuis une matière ou un chapitre. Depuis une correction (« Voir
+  le cours ») ou la lecture guidée, il s'ouvre à la bonne page par-dessus la séance, qui
+  attend dessous.
 
-### Grading
+### Correction
 
-- **Without AI, at once:** multiple-choice questions, values and short answers are graded by
-  the code. A value is right within the tolerance of its question, written with a comma or
-  a point, as a fraction, or with its unit. A short answer is compared without case,
-  accents or punctuation, with one typo tolerated, except on a digit and in an answer under
-  4 characters ("n-1" is not "n-2").
-- **Open answers, by Claude:** Entrée sends your answer to Claude, which grades it while you
-  choose your confidence: each criterion of the question met or not, with a sentence, then
-  a comment and the model answer. The app gives the verdict: right when every criterion is
-  met. After 15 seconds of waiting, the session goes on, and the grading shows at the end.
-- **"Je pense avoir juste":** a value or a short answer that the code found wrong goes to
-  Claude in the background. If Claude agrees, the answer becomes right in the history, the
-  question is rescheduled, and your wording is accepted from then on.
-- **Without Claude:** a local model, Qwen 3.5 4B with Ollama, grades open answers instead,
-  provisionally. Claude checks those gradings when it is back, and corrects the history if
-  it disagrees.
-- **End of session:** the questions to review, the mistakes made while sure first, and the
-  gradings that came after their question was left.
+- **Sans IA, tout de suite :** les QCM, les valeurs et les réponses courtes sont corrigés
+  par le code. Une valeur est juste dans la tolérance de sa question, écrite avec une
+  virgule ou un point, en fraction, ou avec son unité. Une réponse courte est comparée sans
+  tenir compte de la casse, des accents ni de la ponctuation, avec une faute de frappe
+  tolérée, sauf sur un chiffre et dans une réponse de moins de 4 caractères (« n-1 » n'est
+  pas « n-2 »).
+- **Les réponses ouvertes, par Claude :** Entrée envoie votre réponse à Claude, qui la
+  corrige pendant que vous choisissez votre confiance : chaque critère de la question rempli
+  ou non, avec une phrase, puis un commentaire et la réponse modèle. L'application donne le
+  verdict : juste quand tous les critères sont remplis. Après 15 secondes d'attente, la
+  séance continue, et la correction s'affiche à la fin.
+- **« Je pense avoir juste » :** une valeur ou une réponse courte que le code a jugée fausse
+  part chez Claude en arrière-plan. Si Claude est d'accord, la réponse devient juste dans
+  l'historique, la question est replanifiée, et votre formulation est acceptée désormais.
+- **Sans Claude :** un modèle local, Qwen 3.5 4B avec Ollama, corrige les réponses ouvertes
+  à sa place, provisoirement. Claude vérifie ces corrections à son retour, et corrige
+  l'historique s'il n'est pas d'accord.
+- **Fin de séance :** les questions à revoir, les erreurs commises en étant sûr d'abord, et
+  les corrections arrivées après que vous avez quitté leur question.
 
-### Exercises
+### Exercices
 
-- **Written by Claude:** after the questions of a notion, Claude writes its exercises in
-  the background: a worked example, a problem to complete and three problems to solve
-  alone, each with a step-by-step solution and points for each step. A notion with
-  nothing to practise gets none, with the reason. The chapter page lists them, with
-  "Signaler" and "Réessayer".
-- **In a new notion:** after the test, an 8-minute "Exercice" step: you read the worked
-  example, finish the problem to complete, then solve one problem alone. Only the result
-  is answered, without confidence. A value is graded by the code; a reasoning or a piece
-  of code is graded by Claude, step by step against the solution (code is read, never
-  run). It is right with 80 % of the points and the last step right; otherwise the app
-  shows the step where you dropped off. The whole solution follows each answer.
-- **In the reviews:** the three problems to solve alone enter spaced repetition, and each
-  counts 3 minutes of the daily 15. Until you solve two of a notion in a row, "Revoir
-  l'exemple résolu" shows its worked example again.
+- **Écrits par Claude :** après les questions d'une notion, Claude écrit ses exercices en
+  arrière-plan : un exemple résolu, un problème à compléter et trois problèmes à résoudre
+  seul, chacun avec une solution pas à pas et des points pour chaque étape. Une notion sans
+  rien à pratiquer n'en a pas, avec la raison. La page du chapitre les liste, avec
+  « Signaler » et « Réessayer ».
+- **Dans une nouvelle notion :** après le test, une étape « Exercice » de 8 minutes : vous
+  lisez l'exemple résolu, terminez le problème à compléter, puis résolvez un problème seul.
+  Seul le résultat est demandé, sans confiance. Une valeur est corrigée par le code ; un
+  raisonnement ou un morceau de code est corrigé par Claude, étape par étape d'après la
+  solution (le code est lu, jamais exécuté). C'est juste avec 80 % des points et la
+  dernière étape juste ; sinon l'application montre l'étape où vous avez perdu le fil. La
+  solution complète suit chaque réponse.
+- **Dans les révisions :** les trois problèmes à résoudre seul entrent en répétition
+  espacée, et chacun compte 3 minutes des 15 du jour. Tant que vous n'en avez pas résolu
+  deux d'une même notion de suite, « Revoir l'exemple résolu » remontre son exemple résolu.
 
-### Exams
+### Évaluations
 
-- **Planned for you:** a chapter exam 2 days after its last notion is studied, a mid-term
-  halfway to the final, the final exam 7 days before the exam date, and two retests 30 and
-  90 days after it. The dates follow the exam date of the subject, which can be changed
-  on its page: the final and the mid-term move with it until they are started. Each exam
-  is set at the start of the evening of its day. The "Évaluations" page lists those to
-  come and those taken, with their mark; the home page shows the next one.
-- **Written by Claude:** 2 days before its day, Claude writes the exam in the background:
-  questions never seen in a session, on the notions already studied only, with at least
-  half of the points on applying and analysing, and every objective asked at least twice.
-  A chapter exam lasts 20 minutes, with 8 questions and a problem to solve alone; the
-  mid-term 45 minutes, with a short practical case; the final 2 hours, with 20 questions
-  and a practical case worth about 40 % of the time; a retest 15 minutes, with 6
-  questions. An exam not ready on its day is announced for the next one.
-- **Taking it:** full screen and timed, without the course or any correction until the
-  end. You move freely between the questions and give your confidence for each answer.
-  Each answer is saved at once: if you leave or close the app, the clock goes on and you
-  resume where you were; at zero, the copy is handed in as it is.
-- **Graded by Claude:** the code grades the closed questions, and Claude alone grades the
-  written answers and the steps of the problems (no provisional grading: a mark is given
-  once). The result shows the mark against the 80 % threshold, the objectives acquired, in
-  progress or not acquired, the score by chapter and by level, how right you were when
-  sure, hesitant or guessing, a summary by Claude, then the correction of each question,
-  the mistakes made while sure first, with "Voir le cours".
-- **What follows:** the questions missed come back in the daily review the next day. A
-  chapter under 80 % gets a retake 3 days later, with new questions on the notions missed;
-  after the final, a retake 4 days later on the objectives not acquired yet.
-- **Contest:** within 7 days, a question without all its points can be contested once, with
-  your argument. Claude re-examines it point by point; points can only be added, and a
-  retake that is no longer needed is cancelled.
+- **Planifiées pour vous :** une évaluation de chapitre 2 jours après l'étude de sa dernière
+  notion, un partiel à mi-chemin du final, l'examen final 7 jours avant la date d'examen,
+  et deux contrôles de rappel 30 et 90 jours après. Les dates suivent la date d'examen de la
+  matière, modifiable sur sa page : le final et le partiel bougent avec elle tant qu'ils ne
+  sont pas commencés. Chaque évaluation est placée au début de la soirée de son jour. La
+  page « Évaluations » liste celles à venir et celles passées, avec leur note ; l'accueil
+  montre la prochaine.
+- **Écrites par Claude :** 2 jours avant, Claude écrit l'évaluation en arrière-plan : des
+  questions jamais vues en séance, sur les seules notions déjà étudiées, avec au moins la
+  moitié des points sur l'application et l'analyse, et chaque objectif interrogé au moins
+  deux fois. Une évaluation de chapitre dure 20 minutes, avec 8 questions et un problème à
+  résoudre seul ; le partiel 45 minutes, avec un court cas pratique ; le final 2 heures,
+  avec 20 questions et un cas pratique qui vaut environ 40 % du temps ; un contrôle de
+  rappel 15 minutes, avec 6 questions. Une évaluation qui n'est pas prête le jour dit est
+  annoncée pour le lendemain.
+- **La passer :** en plein écran et chronométrée, sans le cours ni aucune correction avant
+  la fin. Vous circulez librement entre les questions et donnez votre confiance pour chaque
+  réponse. Chaque réponse est enregistrée aussitôt : si vous partez ou fermez l'application,
+  le chrono continue et vous reprenez où vous en étiez ; à zéro, la copie est rendue telle
+  quelle.
+- **Corrigées par Claude :** le code corrige les questions fermées, et Claude seul corrige
+  les réponses écrites et les étapes des problèmes (pas de correction provisoire : une note
+  n'est donnée qu'une fois). Le résultat montre la note face au seuil de 80 %, les
+  objectifs acquis, en cours ou non acquis, le score par chapitre et par niveau, votre
+  justesse quand vous étiez sûr, hésitant ou au hasard, une synthèse de Claude, puis la
+  correction de chaque question, les erreurs commises en étant sûr d'abord, avec « Voir le
+  cours ».
+- **La suite :** les questions manquées reviennent dans la révision du lendemain. Un
+  chapitre sous 80 % a un rattrapage 3 jours plus tard, avec de nouvelles questions sur les
+  notions manquées ; après le final, un rattrapage 4 jours plus tard porte sur les
+  objectifs pas encore acquis.
+- **Contestation :** pendant 7 jours, une question sans tous ses points peut être contestée
+  une fois, avec votre argument. Claude la réexamine point par point ; les points ne peuvent
+  qu'être ajoutés, et un rattrapage devenu inutile est annulé.
 
-### Statistics
+### Statistiques
 
-- **Measured by your answers, not by a feeling:** a notion is mastered once each of its
-  review questions has been answered right at least once 7 days or more after the
-  previous answer. A subject's mastery weighs each chapter by its pages, and a chapter not
-  cut into notions yet counts as nothing mastered; 80 % is the threshold.
-- **Statistiques page:** over the last 4 weeks or since the start, your study time, your
-  successful days, your right answers and your questions; the study time by day, week or
-  month, split between reviews and new notions, with its figures in a table; the mastery,
-  right answers and time of each subject; how often you are right when sure, hesitant or
-  guessing, in a sentence; and when your mind wandered.
-- **Home page:** your regularity over the year, your study time of the last 14 days
-  against the 15-minute minimum, and the mastery of each subject.
-- **Subject page:** its mastery, its retention (right answers to questions asked again 7
-  days or more later), the time spent on it and how right you are for each confidence.
-- **Session report:** at the end of the daily review, and of the whole sitting once the
-  notions that follow it are done: time, questions, right answers, the daily minimum, the
-  questions to review, the test of each notion studied, your confidence and when the
-  questions come back.
+- **Mesurées par vos réponses, pas par une impression :** une notion est maîtrisée quand
+  chacune de ses questions de révision a reçu au moins une réponse juste 7 jours ou plus
+  après la réponse précédente. La maîtrise d'une matière pèse chaque chapitre selon ses
+  pages, et un chapitre pas encore découpé en notions ne compte rien de maîtrisé ; le seuil
+  est de 80 %.
+- **Page Statistiques :** sur les 4 dernières semaines ou depuis le début, votre temps
+  d'étude, vos jours réussis, vos réponses justes et vos questions ; le temps d'étude par
+  jour, semaine ou mois, partagé entre révisions et nouvelles notions, avec ses chiffres
+  dans un tableau ; la maîtrise, les réponses justes et le temps de chaque matière ; votre
+  justesse quand vous êtes sûr, hésitant ou au hasard, en une phrase ; et les moments où
+  l'esprit s'est échappé.
+- **Accueil :** votre régularité sur l'année, votre temps d'étude des 14 derniers jours face
+  au minimum de 15 minutes, et la maîtrise de chaque matière.
+- **Page d'une matière :** sa maîtrise, sa rétention (les réponses justes aux questions
+  reposées 7 jours ou plus après), le temps passé dessus et votre justesse pour chaque
+  confiance.
+- **Bilan de séance :** à la fin de la révision du jour, et de toute la séance une fois
+  terminées les notions qui la suivent : le temps, les questions, les réponses justes, le
+  minimum du jour, les questions à revoir, le test de chaque notion étudiée, votre confiance
+  et quand les questions reviennent.
 
-### Planning and reminders
+### Planning et rappels
 
-- **Your evenings:** each one starts at its hour (19:00 on weekdays and 10:00 at the
-  weekend by default) and lasts your study time of that day. It holds the exams of the
-  day, then the daily review (15 minutes), then 30-minute notions with a 5-minute break
-  between two, as many as fit whole.
-- **Worked back from your exams:** each notion goes to the subject furthest behind, the
-  one with the most notions left per day before its final exam; a chapter not cut yet
-  counts about one notion per 6 pages.
-- **Planning page:** the week as an hourly grid, with what was done, what was missed and
-  what is planned; a slot opens its detail, and today's starts the session. The settings
-  window changes the hours, the study times and the "if… then…" plan, and the grid
-  follows at once. A missed evening is not carried over as a debt: what was planned moves
-  to the following days.
-- **Home and session report:** a "Ce soir" tile with the hour of the next slot, the
-  programme of the evening, and after a session the next one, tomorrow.
-- **Reminder:** once switched on, a Windows notification shows your plan at the start of
-  each evening, unless the minimum session is already done; a click opens the app. When
-  the app is open, it shows the reminder itself.
+- **Vos soirées :** chacune commence à son heure (19 h en semaine et 10 h le week-end par
+  défaut) et dure votre temps d'étude de ce jour. Elle contient les évaluations du jour,
+  puis la révision du jour (15 minutes), puis des notions de 30 minutes avec une pause de
+  5 minutes entre deux, autant qu'il en tient d'entières.
+- **Calculé à rebours de vos examens :** chaque notion va à la matière la plus en retard,
+  celle qui a le plus de notions restantes par jour avant son examen final ; un chapitre pas
+  encore découpé compte environ une notion par 6 pages.
+- **Page Planning :** la semaine en grille horaire, avec ce qui a été fait, ce qui a été
+  manqué et ce qui est prévu ; un créneau ouvre son détail, et celui du jour lance la
+  séance. La fenêtre de réglages change les heures, les temps d'étude et le plan « si…
+  alors… », et la grille suit aussitôt. Une soirée manquée ne devient pas une dette : ce qui
+  était prévu passe aux jours suivants.
+- **Accueil et bilan de séance :** une tuile « Ce soir » avec l'heure du prochain créneau,
+  le programme de la soirée, et après une séance la suivante, le lendemain.
+- **Rappel :** une fois activé, une notification Windows montre votre plan au début de
+  chaque soirée, sauf si la séance minimum est déjà faite ; un clic ouvre l'application.
+  Quand l'application est ouverte, elle affiche le rappel elle-même.
 
-### Reading and the assistant
+### La lecture et l'assistant
 
-- **Free reading:** "Lire le cours" opens the last file read at its last page. The text of
-  a PDF can be selected; Markdown notes are shown with their formulas, code and tables.
-  The time spent reading shows in the statistics as "Lecture", but never counts toward
-  the daily minimum.
-- **Highlights:** a passage selected can be highlighted; the highlights are kept by the
-  app, and the file itself is never changed.
-- **End of a notion:** in free reading, the end of a notion already studied offers
-  "Teste-toi": up to 3 of its review questions, closed ones, answered like a review.
-- **Your own questions:** "Créer une question" on a passage, or from the chapter page.
-  Claude completes it in the background: the notion it belongs to, the expected answer,
-  the criteria, a clearer wording if needed, and whether it goes beyond the course. You
-  review it in the "Créées par toi" tab, keeping your wording or Claude's, before it
-  enters your reviews; without Claude, you complete it yourself. The "À réviser" tab
-  lists the questions of the chapter due today.
-- **The assistant:** "Expliquer" on a passage opens a panel beside the pages, where Claude
-  explains it at once from its page and its notion, with formulas and code, the pages
-  it relies on and what goes beyond the book. "Pourquoi ?", "Un exemple", "Pas à pas",
-  "Montre en code", "Développe" or your own question follow in the same thread. Each
-  reply ends with a question to check you understood, graded like an open answer;
-  "Ajouter à ma file" makes it one of your own questions. When Claude is unavailable,
-  the local model answers, and says so. The assistant is not offered over the pretest
-  and the test of a new notion.
-- **A conversation on the document:** the "Assistant" button opens the panel without a
-  passage. Each question you ask goes with the page you are reading, and Claude answers
-  from it, the notions and the objectives of its chapter; the quick actions then follow
-  its last reply. "Nouvelle conversation" starts again from nothing.
+- **Lecture libre :** « Lire le cours » ouvre le dernier fichier lu à sa dernière page. Le
+  texte d'un PDF se sélectionne ; les notes Markdown s'affichent avec leurs formules, leur
+  code et leurs tableaux. Le temps de lecture apparaît dans les statistiques sous
+  « Lecture », mais ne compte jamais pour le minimum du jour.
+- **Surlignages :** un passage sélectionné peut être surligné ; les surlignages sont gardés
+  par l'application, et le fichier lui-même n'est jamais modifié.
+- **Fin d'une notion :** en lecture libre, la fin d'une notion déjà étudiée propose
+  « Teste-toi » : jusqu'à 3 de ses questions de révision, fermées, auxquelles vous répondez
+  comme en révision.
+- **Vos propres questions :** « Créer une question » sur un passage, ou depuis la page du
+  chapitre. Claude la complète en arrière-plan : la notion à laquelle elle appartient, la
+  réponse attendue, les critères, une formulation plus claire au besoin, et si elle dépasse
+  le cours. Vous la relisez dans l'onglet « Créées par toi », en gardant votre formulation
+  ou celle de Claude, avant qu'elle entre dans vos révisions ; sans Claude, vous la
+  complétez vous-même. L'onglet « À réviser » liste les questions du chapitre dues
+  aujourd'hui.
+- **L'assistant :** « Expliquer » sur un passage ouvre un panneau à côté des pages, où
+  Claude l'explique aussitôt à partir de sa page et de sa notion, avec formules et code, les
+  pages sur lesquelles il s'appuie et ce qui dépasse le livre. « Pourquoi ? », « Un
+  exemple », « Pas à pas », « Montre en code », « Développe » ou votre propre question
+  suivent dans le même fil. Chaque réponse se termine par une question pour vérifier que
+  vous avez compris, corrigée comme une réponse ouverte ; « Ajouter à ma file » en fait une
+  de vos propres questions. Quand Claude n'est pas disponible, le modèle local répond, et le
+  dit. L'assistant n'est pas proposé pendant le prétest et le test d'une nouvelle notion.
+- **Une conversation sur le document :** le bouton « Assistant » ouvre le panneau sans
+  passage. Chaque question posée part avec la page que vous lisez, et Claude répond à partir
+  d'elle, des notions et des objectifs de son chapitre ; les actions rapides portent ensuite
+  sur sa dernière réponse. « Nouvelle conversation » repart de zéro.
 
-### Settings and translation
+### Paramètres et traduction
 
-- **Questions in French:** Claude writes the questions, exercises and exams in English;
-  the local model translates them into French in the background, keeping the code, the
-  formulas, the numbers and the glossary terms of the subject as they are, and each
-  translation is checked before it is kept. They show in French wherever they appear,
-  with "Voir l'original" to read the English; one not translated yet stays in English.
-  The questions generated earlier are translated too, those due soonest first.
-- **Settings page:** the state of each AI without spending a call (the local model as
-  Ollama lists it, Claude as its last call tells) and the tasks still waiting; who does
-  what; switches for the translation, the full screen of the sessions, the reminder and
-  a discreet sound when a clock of a session ends; the hours, kept by the planning; the
-  light theme (a dark one comes later); the version.
-- **Your data:** the data folder, opened in the file explorer in one click. The database
-  is copied once a day when the app starts, and whenever you ask; the last ten copies
-  are kept.
+- **Des questions en français :** Claude écrit les questions, les exercices et les
+  évaluations en anglais ; le modèle local les traduit en français en arrière-plan, en
+  gardant tels quels le code, les formules, les nombres et les termes du glossaire de la
+  matière, et chaque traduction est vérifiée avant d'être gardée. Elles s'affichent en
+  français partout où elles apparaissent, avec « Voir l'original » pour lire l'anglais ; une
+  question pas encore traduite reste en anglais. Les questions générées avant sont traduites
+  aussi, les plus proches de leur révision d'abord.
+- **Page Paramètres :** l'état de chaque IA sans dépenser d'appel (le modèle local tel
+  qu'Ollama le liste, Claude tel que son dernier appel le dit) et les tâches encore en
+  attente ; qui fait quoi ; des interrupteurs pour la traduction, le plein écran des
+  séances, le rappel et un son discret à la fin d'un chrono de séance ; les heures, reprises
+  par le planning ; le thème clair (un thème sombre viendra plus tard) ; la version.
+- **Vos données :** le dossier des données, ouvert dans l'explorateur de fichiers en un
+  clic. La base est copiée une fois par jour au démarrage de l'application, et chaque fois
+  que vous le demandez ; les dix dernières copies sont gardées.
 
-## How it works
+## Comment ça marche
 
-- One Python app: a local FastAPI server, on 127.0.0.1 only, and a pywebview window that
-  shows the React interface.
-- Your data stays on your computer, in `%LOCALAPPDATA%\BoshMow`: the SQLite database and
-  its backups, an untouched copy of each imported file, and a log of the AI calls.
-- Claude is called through `claude -p` with your Claude subscription, never with an API
-  key. It runs without any tool, settings or MCP server: it only sees what the app sends.
-  Claude's tasks run in the background, one at a time, and wait while Claude is
-  unavailable. A call that runs too long is tried once more, then its task is reported
-  as failed.
-- Translations have their own background queue, on the local model: they never wait for
-  Claude, nor delay its tasks. Each English text is translated once and kept, for every
-  question that holds it.
-- A chapter is prepared in short calls: its notions first, then, once you validate them,
-  the questions of each notion and then its exercises, one call each.
-- An exam is written in short calls too: one per chapter, with the questions you have
-  already seen so that none comes back, then one for the practical case. The app sets how
-  many questions each chapter gets, then checks the levels and the objectives covered.
-- An open answer is graded in its own thread as soon as it is sent, never behind a
-  background task. When Claude cannot answer, the local model grades it through the local
-  API of Ollama, with the same prompt and the same checks.
-- When a verdict changes after the fact (a claim accepted, a provisional grading
-  overruled), the question is rescheduled by replaying all its answers with FSRS.
-- The statistics and the planning are computed from the history of your answers and
-  sessions each time they are shown: no figure and no plan is stored apart from that
-  history.
-- The reminder is two scheduled tasks of Windows, created and removed by the app; they
-  run the app with `--reminder`, the built program itself or Python without a console
-  from the sources, which shows the notification through PowerShell, without any extra
-  library.
-- Each AI task has a versioned prompt in [`prompts/`](prompts), a Pydantic output schema
-  and automatic checks. The tests never call an AI: they use a fake one.
-- The reader draws only the PDF pages near the screen, so that a long book stays light,
-  and loads the Markdown and formula renderers only when it first needs them.
-- The assistant answers in its own thread, like an open answer, with the last exchanges
-  of its conversation, on a passage or on the document, never behind a background task;
-  each exchange is kept with its page and its notion.
-- The built program carries Python, the libraries, the built interface, the prompts and
-  the migrations; it finds them where PyInstaller unpacks them, and calls Claude Code
-  without opening a console.
-- A backup goes through the backup API of SQLite, so that a copy is whole even while
-  the app writes.
+- Une seule application Python : un serveur FastAPI local, sur 127.0.0.1 seulement, et une
+  fenêtre pywebview qui affiche l'interface React.
+- Vos données restent sur votre ordinateur, dans `%LOCALAPPDATA%\BoshMow` : la base SQLite
+  et ses copies, une copie intacte de chaque fichier importé, et un journal des appels aux
+  IA.
+- Claude est appelé par `claude -p` avec votre abonnement Claude, jamais avec une clé d'API.
+  Il tourne sans aucun outil, réglage ni serveur MCP : il ne voit que ce que l'application
+  lui envoie. Les tâches de Claude tournent en arrière-plan, une à la fois, et attendent
+  quand Claude n'est pas disponible. Un appel trop long est retenté une fois, puis sa tâche
+  est signalée en échec.
+- Les traductions ont leur propre file en arrière-plan, sur le modèle local : elles
+  n'attendent jamais Claude et ne retardent pas ses tâches. Chaque texte anglais est traduit
+  une seule fois et gardé, pour toutes les questions qui le contiennent.
+- Un chapitre est préparé en appels courts : d'abord ses notions, puis, une fois qu'elles
+  sont validées, les questions de chaque notion, puis ses exercices, un appel chacun.
+- Une évaluation est écrite en appels courts elle aussi : un par chapitre, avec les
+  questions déjà vues pour qu'aucune ne revienne, puis un pour le cas pratique.
+  L'application fixe combien de questions reçoit chaque chapitre, puis vérifie les niveaux
+  et les objectifs couverts.
+- Une réponse ouverte est corrigée dans son propre fil dès qu'elle est envoyée, jamais
+  derrière une tâche de fond. Quand Claude ne peut pas répondre, le modèle local la corrige
+  par l'API locale d'Ollama, avec le même prompt et les mêmes contrôles.
+- Quand un verdict change après coup (une contestation acceptée, une correction provisoire
+  infirmée), la question est replanifiée en rejouant toutes ses réponses avec FSRS.
+- Les statistiques et le planning sont calculés à chaque affichage à partir de l'historique
+  de vos réponses et de vos séances : aucun chiffre ni aucun plan n'est stocké en dehors de
+  cet historique.
+- Le rappel est fait de deux tâches planifiées de Windows, créées et supprimées par
+  l'application ; elles lancent l'application avec `--reminder` (le programme construit
+  lui-même, ou Python sans console depuis les sources), qui affiche la notification par
+  PowerShell, sans aucune bibliothèque en plus.
+- Chaque tâche d'IA a un prompt versionné dans [`prompts/`](prompts), un schéma de sortie
+  Pydantic et des contrôles automatiques. Les tests n'appellent jamais d'IA : ils en
+  utilisent une fausse.
+- Le lecteur ne dessine que les pages PDF proches de l'écran, pour qu'un long livre reste
+  léger, et ne charge les moteurs de rendu du Markdown et des formules qu'au premier
+  besoin.
+- L'assistant répond dans son propre fil, comme une réponse ouverte, avec les derniers
+  échanges de sa conversation, sur un passage ou sur le document, jamais derrière une tâche
+  de fond ; chaque échange est gardé avec sa page et sa notion.
+- Le programme construit emporte Python, les bibliothèques, l'interface construite, les
+  prompts et les migrations ; il les trouve là où PyInstaller les décompresse, et appelle
+  Claude Code sans ouvrir de console.
+- Une copie de la base passe par l'API de sauvegarde de SQLite, pour être complète même
+  pendant que l'application écrit.
 
-## Requirements
+## Prérequis
 
-- Windows 10 or 11 with the Microsoft Edge WebView2 Runtime (preinstalled on Windows 11)
-- Python 3.12 or newer and Node.js 22.22 or newer, to run the app from the sources or
-  to build it; the built program needs neither.
-- [Claude Code](https://claude.com/claude-code), signed in with a Claude subscription, for
-  the AI features.
-- Optional: [Ollama](https://ollama.com) with the `qwen3.5:4b` model, which translates
-  the questions into French, and grades open answers and explains passages when Claude
-  is unavailable.
+- Windows 10 ou 11 avec le runtime Microsoft Edge WebView2 (préinstallé sur Windows 11).
+- Python 3.12 ou plus récent et Node.js 22.22 ou plus récent, pour lancer l'application
+  depuis les sources ou la construire ; le programme construit n'a besoin ni de l'un ni de
+  l'autre.
+- [Claude Code](https://claude.com/claude-code), connecté avec un abonnement Claude, pour
+  les fonctions d'IA.
+- En option : [Ollama](https://ollama.com) avec le modèle `qwen3.5:4b`, qui traduit les
+  questions en français, et corrige les réponses ouvertes et explique les passages quand
+  Claude n'est pas disponible.
 
-## Getting started
+## Démarrer
 
 ```powershell
-# 1. Python environment
+# 1. Environnement Python
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 
-# 2. Build the interface
+# 2. Construire l'interface
 cd frontend
 npm install
 npm run build
 cd ..
 
-# 3. Launch the app
+# 3. Lancer l'application
 python -m bosh_mow
 ```
 
-To open it like any other desktop app, from the Start menu or the taskbar, build it as
-a Windows program (below).
+Pour l'ouvrir comme n'importe quelle application de bureau, depuis le menu Démarrer ou la
+barre des tâches, construisez-la en programme Windows (ci-dessous).
 
-## Building the app
+## Construire le programme Windows
 
-The app can be built as a Windows program with [PyInstaller](https://pyinstaller.org),
-installed with the dev dependencies:
+L'application se construit en programme Windows avec [PyInstaller](https://pyinstaller.org),
+installé avec les dépendances de développement :
 
 ```powershell
 cd frontend ; npm run build ; cd ..
 pyinstaller bosh_mow.spec --noconfirm
 ```
 
-This makes `dist\Bosh mow\`, about 140 MB: `Bosh mow.exe` and the `_internal` folder
-beside it, which it needs. The program runs without Python or Node.js, in its own
-window and with its own icon in the taskbar; WebView2, Claude Code and Ollama are still
-those of the computer. It uses the same data as the app launched from the sources, in
-`%LOCALAPPDATA%\BoshMow`; when the reminder is on, the app last opened, the program or
-the sources, is the one Windows starts. With no console, the program shows no errors:
-to read them, launch the app from the sources.
+On obtient `dist\Bosh mow\`, environ 140 Mo : `Bosh mow.exe` et, à côté, le dossier
+`_internal` dont il a besoin. Le programme tourne sans Python ni Node.js, dans sa propre
+fenêtre et avec sa propre icône dans la barre des tâches ; WebView2, Claude Code et Ollama
+restent ceux de l'ordinateur. Il utilise les mêmes données que l'application lancée depuis
+les sources, dans `%LOCALAPPDATA%\BoshMow` ; quand le rappel est activé, Windows lance la
+dernière ouverte des deux, le programme ou les sources. Sans console, le programme
+n'affiche aucune erreur : pour les lire, lancez l'application depuis les sources.
 
-`.\shortcuts.ps1` then adds "Bosh mow" to the Start menu and the Desktop. Pinned to the
-taskbar, the shortcut and the open window share one icon; a build again keeps them
-working.
+`.\shortcuts.ps1` ajoute ensuite « Bosh mow » au menu Démarrer et au Bureau. Épinglé à la
+barre des tâches, le raccourci ne fait qu'une icône avec la fenêtre ouverte ; une nouvelle
+construction les laisse valables.
 
-## Development
+## Développement
 
-Run the Vite dev server and the app in two terminals:
+Lancez le serveur de développement Vite et l'application dans deux terminaux :
 
 ```powershell
-cd frontend ; npm run dev     # terminal 1: interface with hot reload
-python -m bosh_mow --dev      # terminal 2: app window pointing to the Vite server
+cd frontend ; npm run dev     # terminal 1 : l'interface, rechargée à chaud
+python -m bosh_mow --dev      # terminal 2 : la fenêtre, pointée sur le serveur Vite
 ```
 
-Tests and code style:
+Tests et style du code :
 
 ```powershell
 pytest
 ruff check . ; ruff format .
 ```
 
-## License
+## Licence
 
 [MIT](LICENSE) © Harold Mokam
 
-PDF files are read with [PyMuPDF](https://pymupdf.readthedocs.io), which is licensed
-under the GNU AGPL-3.0 (or a commercial license from Artifex). The reader draws PDF pages
-with [PDF.js](https://mozilla.github.io/pdf.js/), licensed under the Apache License 2.0.
-Markdown is shown with [marked](https://marked.js.org) and formulas with
-[KaTeX](https://katex.org), both licensed under the MIT License.
+Les fichiers PDF sont lus avec [PyMuPDF](https://pymupdf.readthedocs.io), sous licence GNU
+AGPL-3.0 (ou sous une licence commerciale d'Artifex). Le lecteur dessine les pages PDF avec
+[PDF.js](https://mozilla.github.io/pdf.js/), sous licence Apache 2.0. Le Markdown est
+affiché avec [marked](https://marked.js.org) et les formules avec
+[KaTeX](https://katex.org), tous deux sous licence MIT.
