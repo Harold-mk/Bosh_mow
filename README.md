@@ -4,7 +4,8 @@ A personal, local and free desktop app to learn your courses: import your course
 answer AI-generated questions, review them with spaced repetition and test yourself with exams.
 
 Everything runs on your computer and the interface is in French. Built with Python (FastAPI,
-SQLite), React + TypeScript and pywebview. Spaced repetition uses
+SQLite), React + TypeScript and pywebview, and packaged as a Windows program with
+PyInstaller. Spaced repetition uses
 [FSRS](https://github.com/open-spaced-repetition/py-fsrs); the AI features use Claude
 (through Claude Code) and a local model with Ollama.
 
@@ -13,7 +14,9 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
 > spaced repetition, grading every kind of answer, by the code or by Claude, practising
 > with exercises solved step by step, taking timed exams graded by Claude, the
 > statistics, the planning, the reader with its assistant, and the settings, with the
-> questions translated into French by the local model.
+> questions translated into French by the local model. Since its first real use, the
+> assistant also holds a conversation on the document being read, and the app is built
+> as a Windows program, `Bosh mow.exe`, with its icon and its shortcuts.
 
 ## What it does today
 
@@ -249,23 +252,27 @@ SQLite), React + TypeScript and pywebview. Spaced repetition uses
   sessions each time they are shown: no figure and no plan is stored apart from that
   history.
 - The reminder is two scheduled tasks of Windows, created and removed by the app; they
-  run the app with `--reminder`, which shows the notification through PowerShell,
-  without any extra library.
+  run the app with `--reminder`, the built program itself or Python without a console
+  from the sources, which shows the notification through PowerShell, without any extra
+  library.
 - Each AI task has a versioned prompt in [`prompts/`](prompts), a Pydantic output schema
   and automatic checks. The tests never call an AI: they use a fake one.
 - The reader draws only the PDF pages near the screen, so that a long book stays light,
   and loads the Markdown and formula renderers only when it first needs them.
 - The assistant answers in its own thread, like an open answer, with the last exchanges
-  of the passage, never behind a background task; each exchange is kept with its page
-  and its notion.
+  of its conversation, on a passage or on the document, never behind a background task;
+  each exchange is kept with its page and its notion.
+- The built program carries Python, the libraries, the built interface, the prompts and
+  the migrations; it finds them where PyInstaller unpacks them, and calls Claude Code
+  without opening a console.
 - A backup goes through the backup API of SQLite, so that a copy is whole even while
   the app writes.
 
 ## Requirements
 
 - Windows 10 or 11 with the Microsoft Edge WebView2 Runtime (preinstalled on Windows 11)
-- Python 3.12 or newer
-- Node.js 22.22 or newer
+- Python 3.12 or newer and Node.js 22.22 or newer, to run the app from the sources or
+  to build it; the built program needs neither.
 - [Claude Code](https://claude.com/claude-code), signed in with a Claude subscription, for
   the AI features.
 - Optional: [Ollama](https://ollama.com) with the `qwen3.5:4b` model, which translates
@@ -289,6 +296,9 @@ cd ..
 # 3. Launch the app
 python -m bosh_mow
 ```
+
+To open it like any other desktop app, from the Start menu or the taskbar, build it as
+a Windows program (below).
 
 ## Building the app
 
