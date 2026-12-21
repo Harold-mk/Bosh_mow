@@ -9,6 +9,7 @@ import {
   type Exchange,
   getConversation,
   messageOf,
+  openConversation,
   type UserQuestion,
 } from '../../api.ts'
 import { Icon } from '../../components/Icon.tsx'
@@ -29,21 +30,33 @@ const REQUESTS: Record<AssistantAction, string> = {
   develop: 'Développe',
   free: '',
 }
-// "Expliquer" is in the menu of the passage; the other actions are here (R30).
+// "Expliquer" is in the menu of the passage; the other actions are here (R30). On the
+// document, they act on the last answer: they come once there is one.
 const QUICK: AssistantAction[] = ['why', 'example', 'step_by_step', 'code', 'develop']
 
 type Props = {
+  resourceId: number
+  page: number // the page read: a question on the document is tied to it (R35)
   conversation: Conversation | undefined
   link?: (question: UserQuestion) => string // free reading: where a question is reviewed
-  onChange: (conversation: Conversation) => void
+  onChange: (conversation: Conversation | undefined) => void // undefined: a new one
   onGo: (page: number) => void // show a page cited
   onClose: () => void
 }
 
-/** The assistant of the reader (T10, R30-R35): the passage quoted at its head, then
- *  each request with its explanation, its pages and its question of verification;
- *  quick actions and a question of the student below. */
-export function AssistantPanel({ conversation, link, onChange, onGo, onClose }: Props) {
+/** The assistant of the reader (T10, R30-R35): on a passage, quoted at its head, or on
+ *  the document read, with no passage (R33); then each request with its explanation,
+ *  its pages and its question of verification; quick actions and a question of the
+ *  student below. */
+export function AssistantPanel({
+  resourceId,
+  page,
+  conversation,
+  link,
+  onChange,
+  onGo,
+  onClose,
+}: Props) {
   const [question, setQuestion] = useState('')
   const [error, setError] = useState<string>()
   const thread = useRef<HTMLDivElement>(null)
@@ -73,100 +86,141 @@ export function AssistantPanel({ conversation, link, onChange, onGo, onClose }: 
     if (conversation) onChange(await getConversation(conversation.id))
   }
 
-  async function ask(action: AssistantAction, words?: string) {
-    if (!conversation) return
+  /** Ask the assistant, at the page read `at`; with no conversation yet, open one on
+   *  the document (R33). */
+  async function ask(action: AssistantAction, words?: string, at = page) {
     setError(undefined)
     try {
-      await askAssistant(conversation.id, action, words)
+      let conversationId = conversation?.id
+      if (conversationId === undefined) {
+        const opened = await openConversation(resourceId, { page: at })
+        onChange(opened)
+        conversationId = opened.id
+      }
+      await askAssistant(conversationId, action, words, at)
       if (action === 'free') setQuestion('')
-      await refresh()
+      onChange(await getConversation(conversationId))
     } catch (reason) {
       setError(messageOf(reason))
     }
   }
 
-  const passage = conversation?.passage ?? ''
-  const quoted = passage.length > QUOTED ? `${passage.slice(0, QUOTED).trimEnd()}…` : passage
+  /** Leave this conversation, to ask about the document from the start. */
+  function startAgain() {
+    setQuestion('')
+    setError(undefined)
+    onChange(undefined)
+  }
+
+  const passage = conversation?.passage ?? null
+  const quoted =
+    passage && passage.length > QUOTED ? `${passage.slice(0, QUOTED).trimEnd()}…` : passage
+  const onDocument = passage === null
+  const about = onDocument ? 'ce document' : 'ce passage'
   return (
     <aside aria-label="Assistant" className="assistant">
       <div className="assistant-head">
         <span className="label">Assistant</span>
-        <button type="button" className="tool" aria-label="Fermer l'assistant" onClick={onClose}>
-          <Icon name="close" size={16} />
-        </button>
-      </div>
-      {conversation ? (
-        <>
-          <div ref={thread} className="assistant-thread">
-            <blockquote className="assistant-passage">
-              <span className="label">
-                Page {conversation.page}
-                {conversation.notion_title && ` · ${conversation.notion_title}`}
-              </span>
-              « {quoted} »
-            </blockquote>
-            {exchanges.map((exchange) => (
-              <ExchangeView
-                key={exchange.id}
-                exchange={exchange}
-                addable={conversation.notion_id !== null}
-                link={link}
-                onGo={onGo}
-                onRetry={() => void ask(exchange.action, exchange.question ?? undefined)}
-                onChange={refresh}
-              />
-            ))}
-          </div>
-          {error && <Notice>{error}</Notice>}
-          <div role="group" aria-label="Actions rapides" className="assistant-quick">
-            {QUICK.map((action) => (
-              <button
-                key={action}
-                type="button"
-                className="quick"
-                disabled={writing || (action === 'develop' && !answered)}
-                onClick={() => void ask(action)}
-              >
-                {REQUESTS[action]}
-              </button>
-            ))}
-          </div>
-          <form
-            className="assistant-ask"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (question.trim() && !writing) void ask('free', question)
-            }}
-          >
-            <label htmlFor="assistant-question" className="visually-hidden">
-              Question sur ce passage
-            </label>
-            <input
-              id="assistant-question"
-              type="text"
-              autoComplete="off"
-              placeholder="Pose une question sur ce passage…"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-            />
-            <button type="submit" aria-label="Envoyer" disabled={writing || !question.trim()}>
-              <Icon name="send" size={14} />
+        <span className="assistant-head-tools">
+          {conversation && (
+            <button
+              type="button"
+              className="tool"
+              aria-label="Nouvelle conversation"
+              title="Nouvelle conversation"
+              onClick={startAgain}
+            >
+              <Icon name="plus" size={16} />
             </button>
-          </form>
-        </>
-      ) : (
-        <p className="hint">
-          Sélectionne un passage du cours, puis « Expliquer » : l'assistant l'explique à partir
-          de sa page et de ta notion, puis te pose une question pour vérifier.
-        </p>
+          )}
+          <button
+            type="button"
+            className="tool"
+            aria-label="Fermer l'assistant"
+            onClick={onClose}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </span>
+      </div>
+      <div ref={thread} className="assistant-thread">
+        {conversation && quoted !== null && (
+          <blockquote className="assistant-passage">
+            <span className="label">
+              Page {conversation.page}
+              {conversation.notion_title && ` · ${conversation.notion_title}`}
+            </span>
+            « {quoted} »
+          </blockquote>
+        )}
+        {!conversation && (
+          <p className="hint">
+            Pose ta question sur ce document : l'assistant répond à partir de la page que tu
+            lis et des notions du chapitre, puis te pose une question pour vérifier. Pour un
+            passage précis, sélectionne-le puis « Expliquer ».
+          </p>
+        )}
+        {exchanges.map((exchange) => (
+          <ExchangeView
+            key={exchange.id}
+            exchange={exchange}
+            page={onDocument ? exchange.page : undefined}
+            addable={exchange.notion_id !== null}
+            link={link}
+            onGo={onGo}
+            onRetry={() =>
+              void ask(exchange.action, exchange.question ?? undefined, exchange.page)
+            }
+            onChange={refresh}
+          />
+        ))}
+      </div>
+      {error && <Notice>{error}</Notice>}
+      {(!onDocument || answered) && (
+        <div role="group" aria-label="Actions rapides" className="assistant-quick">
+          {QUICK.map((action) => (
+            <button
+              key={action}
+              type="button"
+              className="quick"
+              disabled={writing || (action === 'develop' && !answered)}
+              onClick={() => void ask(action)}
+            >
+              {REQUESTS[action]}
+            </button>
+          ))}
+        </div>
       )}
+      <form
+        className="assistant-ask"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (question.trim() && !writing) void ask('free', question)
+        }}
+      >
+        <label htmlFor="assistant-question" className="visually-hidden">
+          Question sur {about}
+        </label>
+        <input
+          id="assistant-question"
+          type="text"
+          autoComplete="off"
+          placeholder={`Pose ta question sur ${about}…`}
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+        />
+        <button type="submit" aria-label="Envoyer" disabled={writing || !question.trim()}>
+          <Icon name="send" size={14} />
+        </button>
+      </form>
     </aside>
   )
 }
 
 type ExchangeProps = {
   exchange: Exchange
-  addable: boolean // its passage is in a notion: its question may enter the queue
+  page?: number // on the document: the page read when it was asked
+  addable: boolean // its page is in a notion: its question may enter the queue
   link?: (question: UserQuestion) => string
   onGo: (page: number) => void
   onRetry: () => void
@@ -174,10 +228,11 @@ type ExchangeProps = {
 }
 
 /** A request, then the assistant writing, its failure, or its reply. */
-function ExchangeView({ exchange, addable, link, onGo, onRetry, onChange }: ExchangeProps) {
+function ExchangeView({ exchange, page, addable, link, onGo, onRetry, onChange }: ExchangeProps) {
   return (
     <>
       <div className="assistant-request">
+        {page !== undefined && <span className="assistant-request-page">Page {page}</span>}
         {exchange.action === 'free' ? exchange.question : REQUESTS[exchange.action]}
       </div>
       {exchange.status === 'pending' && (
@@ -211,7 +266,7 @@ function ExchangeView({ exchange, addable, link, onGo, onRetry, onChange }: Exch
           </Suspense>
           {exchange.pages.length > 0 && (
             <span className="assistant-source">
-              Passage concerné :{' '}
+              {page === undefined ? 'Passage concerné' : 'Pages citées'} :{' '}
               {exchange.pages.map((page, k) => (
                 <span key={page}>
                   {k > 0 && ', '}

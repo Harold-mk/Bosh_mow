@@ -702,6 +702,8 @@ export type Exchange = {
   id: number
   action: AssistantAction
   question: string | null // the student's own words, for free
+  page: number // read when it was asked: that of the passage, on a passage
+  notion_id: number | null // the notion of that page: none, no question to add (R35)
   status: 'pending' | 'done' | 'failed'
   explanation: string | null // once done: Markdown with its formulas (R30)
   pages: number[] // the pages it relies on (R33)
@@ -714,35 +716,43 @@ export type Exchange = {
   user_question_id: number | null // once added to the queue (R35)
 }
 
-/** The assistant on a passage, tied to the notion of its page (R35). */
+/** The assistant on a passage, tied to the notion of its page (R35), or on the
+ *  document read, with no passage (R33). */
 export type Conversation = {
   id: number
   resource_id: number
-  page: number
-  passage: string
+  page: number // of the passage, or where the conversation began
+  passage: string | null // null: on the document
   notion_id: number | null
   notion_title: string | null
   exchanges: Exchange[] // the oldest first
 }
 
+/** Open the assistant on a passage selected, or on the page read with no passage. */
 export function openConversation(
   resourceId: number,
-  selected: { page: number; passage: string },
+  opened: { page: number; passage?: string },
 ): Promise<Conversation> {
-  return request('POST', `/resources/${resourceId}/conversations`, selected)
+  return request('POST', `/resources/${resourceId}/conversations`, opened)
 }
 
 export function getConversation(id: number): Promise<Conversation> {
   return request('GET', `/conversations/${id}`)
 }
 
-/** Ask the assistant: it answers at once, Claude or the local model (T10). */
+/** Ask the assistant: it answers at once, Claude or the local model (T10). On the
+ *  document, `page` is the page read: the request is tied to it (R35). */
 export function askAssistant(
   conversationId: number,
   action: AssistantAction,
   question?: string,
+  page?: number,
 ): Promise<{ id: number }> {
-  return request('POST', `/conversations/${conversationId}/exchanges`, { action, question })
+  return request('POST', `/conversations/${conversationId}/exchanges`, {
+    action,
+    question,
+    page,
+  })
 }
 
 /** Answer the question of verification of an exchange: it is graded at once. */

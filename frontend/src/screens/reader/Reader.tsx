@@ -492,8 +492,10 @@ export function Reader({
             />
           )}
         </div>
-        {assistant && panel && (
+        {assistant && panel && file && (
           <AssistantPanel
+            resourceId={file.id}
+            page={current}
             conversation={conversation}
             link={link}
             onChange={setConversation}
