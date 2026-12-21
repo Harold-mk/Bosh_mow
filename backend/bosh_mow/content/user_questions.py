@@ -130,12 +130,16 @@ def from_exchange(
     connection: sqlite3.Connection,
     chapter_id: int,
     statement: str,
-    passage: Passage,
+    resource_id: int,
+    page: int,
+    passage: str | None,
     exchange_id: int,
 ) -> int:
     """Take the question of verification of an exchange with the assistant (T10) as
     a question written by the student: ready to review, with the expected answer and
-    the criteria of the assistant, without asking Claude again. Return its id."""
+    the criteria of the assistant, without asking Claude again. It keeps the page read
+    when it was asked, and the passage if any (None: on the document). Return its
+    id."""
     _check_statement(statement)
     with connection:
         user_question_id = connection.execute(
@@ -144,9 +148,9 @@ def from_exchange(
             (
                 chapter_id,
                 statement.strip(),
-                passage.resource_id,
-                passage.page,
-                passage.text.strip(),
+                resource_id,
+                page,
+                passage.strip() if passage else None,
                 exchange_id,
             ),
         ).lastrowid
@@ -457,11 +461,10 @@ def _assistant_proposal(
     connection: sqlite3.Connection, exchange_id: int, page: int
 ) -> Proposal | None:
     """The question of verification of the assistant as the student reviews it: on
-    the notion of its passage, at the page of the passage."""
+    the notion of the page read when it was asked, at that page (R35)."""
     row = connection.execute(
         "SELECT e.reply, n.id, n.title FROM exchange e"
-        " JOIN conversation c ON c.id = e.conversation_id"
-        " JOIN notion n ON n.id = c.notion_id WHERE e.id = ?",
+        " JOIN notion n ON n.id = e.notion_id WHERE e.id = ?",
         (exchange_id,),
     ).fetchone()
     if row is None:

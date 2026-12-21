@@ -1,11 +1,13 @@
 """The assistant of the reader (T10, R30-R35): it explains a selected passage at once,
 then checks with a single question that the explanation got through.
 
-A conversation opens on a passage and is tied to the notion whose pages hold it (R35).
-Each request is answered at once, in its own thread, like an open answer (T6): by
-Claude, or by the local model when Claude cannot (D6), which the panel says. The
-student may answer the question of verification, graded like an open answer, and add
-it to the queue: it is then reviewed like a question written by the student (T4).
+A conversation opens on a passage, tied to the notion whose pages hold it, or on the
+document read, with no passage (R33): each of its requests is then tied to the page
+read when it is asked, and to the notion of that page (R35). Each request is answered
+at once, in its own thread, like an open answer (T6): by Claude, or by the local model
+when Claude cannot (D6), which the panel says. The student may answer the question of
+verification, graded like an open answer, and add it to the queue: it is then reviewed
+like a question written by the student (T4).
 Nothing of it counts for the reviews or the statistics until a question is added.
 """
 
@@ -20,18 +22,20 @@ from typing import Any
 
 from bosh_mow.ai.gateway import EngineTimeout, EngineUnavailable, Gateway, InvalidAnswer
 from bosh_mow.ai.schemas import T10Answer
-from bosh_mow.content.preparation import page_texts
+from bosh_mow.content.preparation import chapter_objectives, page_texts
 from bosh_mow.content.user_questions import Passage, from_exchange, notions_at
 from bosh_mow.db.connection import connect
 from bosh_mow.grading.open_answers import CriterionResult, OpenQuestion
 from bosh_mow.study.gradings import Grader
 
-PROMPT = "t10_v1"
+PROMPT = "t10_v2"
 ACTIONS = ("explain", "why", "example", "step_by_step", "code", "develop", "free")
 HISTORY = 6  # the last exchanges sent with a request (T10)
 WORDS = 300  # about 200 asked (T10); longer, the reply is refused
 LONGER_WORDS = 700  # "Développe": about 500 asked
 CRITERIA = (2, 4)  # of the question of verification
+# Asked on the document, before any answer: these act on the last one (T10).
+ON_LAST_ANSWER = ("why", "example", "step_by_step", "code", "develop")
 CUT = "L'app a été fermée avant la réponse de l'assistant : redemande-la."
 CUT_GRADING = "L'app a été fermée avant la correction : réponds de nouveau."
 
@@ -62,6 +66,8 @@ class Exchange:
     id: int
     action: str  # one of ACTIONS
     question: str | None  # the student's own words, for the action free
+    page: int  # read when it was asked: that of the passage, on a passage
+    notion_id: int | None  # the notion whose pages hold that page (R35)
     status: str  # pending, done or failed
     explanation: str | None  # once done: Markdown, formulas in LaTeX (R30)
     pages: list[int]  # the pages it relies on (R33)
@@ -78,8 +84,8 @@ class Exchange:
 class Conversation:
     id: int
     resource_id: int
-    page: int  # of the passage
-    passage: str
+    page: int  # of the passage, or where the conversation began
+    passage: str | None  # None: on the document read (R33)
     notion_id: int | None  # the notion whose pages hold the passage (R35)
     notion_title: str | None
     exchanges: list[Exchange]  # the oldest first
@@ -106,11 +112,9 @@ type Explainer = Callable[[Request], Explained]
 def open_conversation(connection: sqlite3.Connection, passage: Passage) -> int:
     """Open the assistant on a passage selected in the reader (R30), tied to the notion
     whose pages hold it (R35). Return its id."""
-    pages = _page_count(connection, passage.resource_id)
     if not passage.text.strip():
         raise ValueError("Sélectionne le passage à expliquer.")
-    if not 1 <= passage.page <= pages:
-        raise ValueError(f"La page {passage.page} n'existe pas dans ce fichier.")
+    _check_page(connection, passage.resource_id, passage.page)
     notions = notions_at(connection, passage.resource_id, passage.page)
     with connection:
         conversation_id = connection.execute(
@@ -122,6 +126,21 @@ def open_conversation(connection: sqlite3.Connection, passage: Passage) -> int:
                 passage.text.strip(),
                 notions[0].id if notions else None,
             ),
+        ).lastrowid
+    assert conversation_id is not None
+    return conversation_id
+
+
+def open_on_document(
+    connection: sqlite3.Connection, resource_id: int, page: int
+) -> int:
+    """Open the assistant on the document read, with no passage (R33), at the page
+    shown. Return its id."""
+    _check_page(connection, resource_id, page)
+    with connection:
+        conversation_id = connection.execute(
+            "INSERT INTO conversation (resource_id, page) VALUES (?, ?)",
+            (resource_id, page),
         ).lastrowid
     assert conversation_id is not None
     return conversation_id
@@ -140,8 +159,8 @@ def get_conversation(
     if row is None:
         return None
     rows = connection.execute(
-        "SELECT e.id, e.action, e.question, e.status, e.reply, e.local, e.detail,"
-        " e.answer_text, e.grading, e.grading_detail,"
+        "SELECT e.id, e.action, e.question, e.page, e.notion_id, e.status, e.reply,"
+        " e.local, e.detail, e.answer_text, e.grading, e.grading_detail,"
         " (SELECT u.id FROM user_question u WHERE u.exchange_id = e.id)"
         " FROM exchange e WHERE e.conversation_id = ? ORDER BY e.id",
         (conversation_id,),
@@ -154,10 +173,14 @@ def ask_assistant(
     conversation_id: int,
     action: str,
     question: str | None = None,
+    page: int | None = None,
 ) -> int:
     """Note a request to the assistant: a quick action, or the student's own question
-    on the passage (R30). Return the id of its exchange, to answer at once."""
-    if get_conversation(connection, conversation_id) is None:
+    on the passage (R30). On the document, `page` is the page read: the request is
+    tied to it and to its notion (R35). Return the id of its exchange, to answer at
+    once."""
+    conversation = get_conversation(connection, conversation_id)
+    if conversation is None:
         raise LookupError(f"Conversation {conversation_id} does not exist.")
     if action not in ACTIONS:
         raise ValueError(f"L'action {action} n'existe pas.")
@@ -171,14 +194,29 @@ def ask_assistant(
         "SELECT 1 FROM exchange WHERE conversation_id = ? AND status = 'done'",
         (conversation_id,),
     ).fetchone()
-    if action == "develop" and answered is None:
-        raise ValueError(
-            "Demande d'abord une explication : il n'y a rien à développer."
-        )
+    if conversation.passage is not None:
+        if action == "develop" and answered is None:
+            raise ValueError(
+                "Demande d'abord une explication : il n'y a rien à développer."
+            )
+        page, notion_id = conversation.page, conversation.notion_id
+    else:
+        if action == "explain":
+            raise ValueError("Sélectionne d'abord le passage à expliquer.")
+        if action in ON_LAST_ANSWER and answered is None:
+            raise ValueError(
+                "Pose d'abord ta question : l'assistant n'a encore rien expliqué."
+            )
+        if page is None:
+            raise ValueError("Indique la page que tu lis.")
+        _check_page(connection, conversation.resource_id, page)
+        notions = notions_at(connection, conversation.resource_id, page)
+        notion_id = notions[0].id if notions else None
     with connection:
         exchange_id = connection.execute(
-            "INSERT INTO exchange (conversation_id, action, question) VALUES (?, ?, ?)",
-            (conversation_id, action, question),
+            "INSERT INTO exchange (conversation_id, action, question, page, notion_id)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (conversation_id, action, question, page, notion_id),
         ).lastrowid
     assert exchange_id is not None
     return exchange_id
@@ -348,7 +386,7 @@ def add_to_queue(connection: sqlite3.Connection, exchange_id: int) -> int:
     page of the passage (R35), to review before it enters the reviews (T4). Return its
     id."""
     row = connection.execute(
-        "SELECT e.status, e.reply, c.resource_id, c.page, c.passage, c.notion_id,"
+        "SELECT e.status, e.reply, c.resource_id, e.page, c.passage, e.notion_id,"
         " (SELECT u.id FROM user_question u WHERE u.exchange_id = e.id)"
         " FROM exchange e JOIN conversation c ON c.id = e.conversation_id"
         " WHERE e.id = ?",
@@ -362,8 +400,9 @@ def add_to_queue(connection: sqlite3.Connection, exchange_id: int) -> int:
     if status != "done":
         raise ValueError("L'assistant n'a pas encore répondu.")
     if notion_id is None:
+        where = "Cette page" if passage is None else "Ce passage"
         raise ValueError(
-            "Ce passage n'appartient à aucune notion : sa question ne peut pas entrer"
+            f"{where} n'appartient à aucune notion : sa question ne peut pas entrer"
             " dans ta file."
         )
     (chapter_id,) = connection.execute(
@@ -371,11 +410,7 @@ def add_to_queue(connection: sqlite3.Connection, exchange_id: int) -> int:
     ).fetchone()
     statement = T10Answer.model_validate_json(reply).verification.statement
     return from_exchange(
-        connection,
-        chapter_id,
-        statement,
-        Passage(resource_id, page, passage),
-        exchange_id,
+        connection, chapter_id, statement, resource_id, page, passage, exchange_id
     )
 
 
@@ -396,14 +431,16 @@ def end_unanswered(connection: sqlite3.Connection) -> None:
 
 
 def _request(connection: sqlite3.Connection, exchange_id: int) -> Request:
-    """What the assistant needs (T10): the passage, its page and its notion, the
+    """What the assistant needs (T10): the passage, or none on the document; the page
+    read and its notion; the notions and the objectives of its chapter (R33); the
     request, and the last exchanges of the conversation."""
-    conversation_id, action, question = connection.execute(
-        "SELECT conversation_id, action, question FROM exchange WHERE id = ?",
+    conversation_id, action, question, page, notion_id = connection.execute(
+        "SELECT conversation_id, action, question, page, notion_id FROM exchange"
+        " WHERE id = ?",
         (exchange_id,),
     ).fetchone()
-    resource_id, page, passage, notion_id = connection.execute(
-        "SELECT resource_id, page, passage, notion_id FROM conversation WHERE id = ?",
+    resource_id, passage = connection.execute(
+        "SELECT resource_id, passage FROM conversation WHERE id = ?",
         (conversation_id,),
     ).fetchone()
     (subject,) = connection.execute(
@@ -412,14 +449,15 @@ def _request(connection: sqlite3.Connection, exchange_id: int) -> Request:
         (resource_id,),
     ).fetchone()
     notion = connection.execute(
-        "SELECT n.title, n.summary, n.first_page, n.last_page, c.title FROM notion n"
-        " JOIN chapter c ON c.id = n.chapter_id WHERE n.id = ?",
+        "SELECT title, summary, first_page, last_page, chapter_id FROM notion"
+        " WHERE id = ?",
         (notion_id,),
     ).fetchone()
+    chapter = _chapter_at(connection, resource_id, page, notion[4] if notion else None)
     pages = _page_count(connection, resource_id)
     data = {
         "subject": subject,
-        "chapter": notion[4] if notion else None,
+        "chapter": chapter[1] if chapter else None,
         "notion": (
             {
                 "title": notion[0],
@@ -430,13 +468,49 @@ def _request(connection: sqlite3.Connection, exchange_id: int) -> Request:
             if notion
             else None
         ),
-        "passage": {"page": page, "text": passage},
+        "notions": _chapter_notions(connection, chapter[0], resource_id)
+        if chapter
+        else [],
+        "objectives": chapter_objectives(connection, chapter[0]) if chapter else [],
+        "passage": {"page": page, "text": passage} if passage else None,
         "page": page_texts(connection, resource_id, page, page)[0],
         "pages": pages,
         "request": {"action": action, "question": question},
         "history": _history(connection, conversation_id, exchange_id),
     }
     return Request(data, pages, longer=action == "develop")
+
+
+def _chapter_at(
+    connection: sqlite3.Connection, resource_id: int, page: int, chapter_id: int | None
+) -> tuple[int, str] | None:
+    """The chapter studied at a page of a file, as (id, title): that of the notion of
+    the page if any, else the one whose pages of the file hold it; None if none."""
+    if chapter_id is not None:
+        return connection.execute(
+            "SELECT id, title FROM chapter WHERE id = ?", (chapter_id,)
+        ).fetchone()
+    return connection.execute(
+        "SELECT c.id, c.title FROM chapter_source s JOIN chapter c ON c.id ="
+        " s.chapter_id WHERE s.resource_id = ? AND s.first_page <= ?"
+        " AND ? <= s.last_page ORDER BY c.number LIMIT 1",
+        (resource_id, page, page),
+    ).fetchone()
+
+
+def _chapter_notions(
+    connection: sqlite3.Connection, chapter_id: int, resource_id: int
+) -> list[dict[str, Any]]:
+    """The notions of a chapter in a file, with their pages, in the order of the
+    course: what the assistant may point to (R33)."""
+    return [
+        {"title": title, "first_page": first, "last_page": last}
+        for title, first, last in connection.execute(
+            "SELECT title, first_page, last_page FROM notion"
+            " WHERE chapter_id = ? AND resource_id = ? ORDER BY number",
+            (chapter_id, resource_id),
+        )
+    ]
 
 
 def _history(
@@ -463,6 +537,8 @@ def _exchange(row: tuple[Any, ...]) -> Exchange:
         exchange_id,
         action,
         question,
+        page,
+        notion_id,
         status,
         reply_json,
         local,
@@ -477,6 +553,8 @@ def _exchange(row: tuple[Any, ...]) -> Exchange:
         exchange_id,
         action,
         question,
+        page,
+        notion_id,
         status,
         reply.explanation if reply else None,
         reply.pages if reply else [],
@@ -507,6 +585,11 @@ def _grading(
         graded["provisional"],
         None,
     )
+
+
+def _check_page(connection: sqlite3.Connection, resource_id: int, page: int) -> None:
+    if not 1 <= page <= _page_count(connection, resource_id):
+        raise ValueError(f"La page {page} n'existe pas dans ce fichier.")
 
 
 def _page_count(connection: sqlite3.Connection, resource_id: int) -> int:

@@ -4,6 +4,7 @@ answers when Claude cannot (D6)."""
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ from fake_ai import FakeEngine
 from fastapi.testclient import TestClient
 from test_api_study import wait_for
 from test_gradings import grader, local
+from test_migrations import use_migrations
 from test_user_questions import NOW, variance
 
 from bosh_mow.ai.gateway import EngineUnavailable, Gateway
@@ -23,6 +25,9 @@ from bosh_mow.content.user_questions import (
     add_to_reviews,
     get_user_question,
 )
+from bosh_mow.db import migrate
+from bosh_mow.db.connection import connect
+from bosh_mow.db.migrate import apply_migrations
 from bosh_mow.paths import DataFolder
 from bosh_mow.study.assistant import (
     Explainer,
@@ -35,11 +40,13 @@ from bosh_mow.study.assistant import (
     get_conversation,
     grade_verification,
     open_conversation,
+    open_on_document,
     run_exchange,
 )
 
 PASSAGE = "On divise la somme des carrés par n − 1."
 CHECK = "Pourquoi les écarts à la moyenne de l'échantillon sont-ils trop petits ?"
+WHY = "Pourquoi ne divise-t-on pas simplement par n ?"
 
 
 def reply(**changes: object) -> dict[str, Any]:
@@ -131,13 +138,142 @@ def test_t10_a_request_is_an_action_or_a_question_of_the_student(
         ask_assistant(db, 99, "explain")
 
 
+# A conversation on the document read, with no passage (R33)
+
+
+def test_r33_a_conversation_may_open_on_the_document_read(
+    db: sqlite3.Connection,
+) -> None:
+    resource_id, _, _ = variance(db)
+
+    conversation_id = open_on_document(db, resource_id, 4)
+
+    conversation = get_conversation(db, conversation_id)
+    assert conversation is not None
+    assert (conversation.page, conversation.passage, conversation.notion_id) == (
+        4,
+        None,
+        None,
+    )
+    assert conversation.exchanges == []
+    with pytest.raises(ValueError, match="page"):
+        open_on_document(db, resource_id, 13)
+    with pytest.raises(LookupError):
+        open_on_document(db, 99, 1)
+
+
+def test_r35_on_the_document_each_request_is_tied_to_the_page_read(
+    db: sqlite3.Connection,
+) -> None:
+    resource_id, _, notion_id = variance(db)
+    conversation_id = open_on_document(db, resource_id, 4)
+
+    on_notion = ask_assistant(db, conversation_id, "free", WHY, page=4)
+    elsewhere = ask_assistant(db, conversation_id, "free", "Et les quartiles ?", page=9)
+
+    conversation = get_conversation(db, conversation_id)
+    assert conversation is not None
+    assert [(one.id, one.page, one.notion_id) for one in conversation.exchanges] == [
+        (on_notion, 4, notion_id),
+        (elsewhere, 9, None),  # chapter 2 has no notion
+    ]
+    with pytest.raises(ValueError, match="page"):
+        ask_assistant(db, conversation_id, "free", WHY)  # the page read is not said
+    with pytest.raises(ValueError, match="page"):
+        ask_assistant(db, conversation_id, "free", WHY, page=13)
+    with pytest.raises(ValueError, match="passage"):
+        ask_assistant(db, conversation_id, "explain", page=4)  # nothing selected
+
+
+def test_t10_on_the_document_the_quick_actions_follow_a_first_answer(
+    db: sqlite3.Connection, tmp_path: Path
+) -> None:
+    resource_id, _, _ = variance(db)
+    conversation_id = open_on_document(db, resource_id, 4)
+    with pytest.raises(ValueError, match="question"):
+        ask_assistant(db, conversation_id, "example", page=4)
+
+    first = ask_assistant(db, conversation_id, "free", WHY, page=4)
+    run_exchange(db, first, assistant(tmp_path, [reply(pages=[4])])[0])
+
+    assert ask_assistant(db, conversation_id, "example", page=5) > first
+
+
+def test_t10_on_the_document_claude_answers_from_the_page_read_and_its_chapter(
+    db: sqlite3.Connection, tmp_path: Path
+) -> None:
+    resource_id, _, _ = variance(db)
+    conversation_id = open_on_document(db, resource_id, 4)
+    exchange_id = ask_assistant(db, conversation_id, "free", WHY, page=4)
+    explain, claude, _ = assistant(tmp_path, [reply(pages=[4]), reply(pages=[8])])
+
+    run_exchange(db, exchange_id, explain)
+
+    data = sent(claude)
+    assert (data["passage"], data["page"]) == (None, {"page": 4, "text": "Page 4"})
+    assert (data["notion"]["title"], data["chapter"], data["pages"]) == (
+        "Variance",
+        "Dispersion",
+        12,
+    )
+    assert data["notions"] == [{"title": "Variance", "first_page": 1, "last_page": 6}]
+    assert data["objectives"] == ["Être capable de mesurer la dispersion"]
+    assert data["request"] == {"action": "free", "question": WHY}
+
+    later = ask_assistant(db, conversation_id, "free", "Et les quartiles ?", page=8)
+    run_exchange(db, later, explain)
+
+    data = sent(claude)
+    assert (data["page"]["page"], data["notion"], data["chapter"], data["notions"]) == (
+        8,
+        None,
+        "Quartiles",
+        [],
+    )
+    assert [one["request"]["question"] for one in data["history"]] == [WHY]
+
+
+def test_migration_026_keeps_the_conversations_and_dates_their_exchanges(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = sorted(migrate.MIGRATIONS_DIR.glob("*.sql"))
+    (added,) = [path for path in real if path.name.startswith("026_")]
+    before = {path.name: path.read_text(encoding="utf-8") for path in real}
+    del before[added.name]
+    use_migrations(tmp_path, monkeypatch, before)
+    with closing(connect(tmp_path / "old.db")) as old:
+        apply_migrations(old)
+        resource_id, _, notion_id = variance(old)
+        with old:
+            old.execute(
+                "INSERT INTO conversation (id, resource_id, page, passage, notion_id)"
+                " VALUES (1, ?, 3, ?, ?)",
+                (resource_id, PASSAGE, notion_id),
+            )
+            old.execute(
+                "INSERT INTO exchange (id, conversation_id, action)"
+                " VALUES (5, 1, 'why')"
+            )
+        (tmp_path / "migrations" / added.name).write_text(
+            added.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+
+        apply_migrations(old)
+
+        conversation = get_conversation(old, 1)
+        assert conversation is not None
+        assert (conversation.passage, conversation.notion_id) == (PASSAGE, notion_id)
+        (kept,) = conversation.exchanges
+        assert (kept.id, kept.page, kept.notion_id) == (5, 3, notion_id)
+
+
 # Claude explains
 
 
 def test_t10_claude_explains_from_the_passage_its_page_and_its_notion(
     db: sqlite3.Connection, tmp_path: Path
 ) -> None:
-    resource_id, _, _ = variance(db)
+    resource_id, _, notion_id = variance(db)
     conversation_id = open_conversation(db, Passage(resource_id, 3, PASSAGE))
     exchange_id = ask_assistant(db, conversation_id, "why")
     explain, claude, _ = assistant(tmp_path, [reply()])
@@ -152,6 +288,8 @@ def test_t10_claude_explains_from_the_passage_its_page_and_its_notion(
         "Dispersion",
         12,
     )
+    assert data["notions"] == [{"title": "Variance", "first_page": 1, "last_page": 6}]
+    assert data["objectives"] == ["Être capable de mesurer la dispersion"]
     assert data["request"] == {"action": "why", "question": None}
     conversation = get_conversation(db, conversation_id)
     assert conversation is not None
@@ -163,6 +301,7 @@ def test_t10_claude_explains_from_the_passage_its_page_and_its_notion(
         None,
     )
     assert shown.verification is not None and shown.verification.statement == CHECK
+    assert (shown.page, shown.notion_id) == (3, notion_id)  # those of the passage
 
 
 def test_t10_the_last_six_exchanges_come_with_a_request(
@@ -385,6 +524,31 @@ def test_r35_a_passage_in_no_notion_cannot_be_added_to_the_queue(
         add_to_queue(db, exchange_id)
 
 
+def test_r35_a_question_on_the_document_is_added_on_the_page_read(
+    db: sqlite3.Connection, tmp_path: Path
+) -> None:
+    resource_id, _, notion_id = variance(db)
+    conversation_id = open_on_document(db, resource_id, 4)
+    on_notion = ask_assistant(db, conversation_id, "free", WHY, page=4)
+    run_exchange(db, on_notion, assistant(tmp_path, [reply(pages=[4])])[0])
+
+    question = get_user_question(db, add_to_queue(db, on_notion))
+
+    assert question is not None
+    assert (question.status, question.page, question.passage) == ("ready", 4, None)
+    proposal = question.proposal
+    assert proposal is not None
+    assert (proposal.notion_id, proposal.first_page, proposal.last_page) == (
+        notion_id,
+        4,
+        4,
+    )
+    elsewhere = ask_assistant(db, conversation_id, "free", "Et les quartiles ?", page=9)
+    run_exchange(db, elsewhere, assistant(tmp_path, [reply(pages=[9])])[0])
+    with pytest.raises(ValueError, match="notion"):
+        add_to_queue(db, elsewhere)
+
+
 # Through the API
 
 
@@ -429,3 +593,40 @@ def test_the_api_explains_at_once_grades_the_verification_and_adds_it(
     unavailable = TestClient(create_app(DataFolder(tmp_path)))
     refused = unavailable.post(f"{conversation}/exchanges", json={"action": "why"})
     assert refused.status_code == 503
+
+
+def test_the_api_opens_the_assistant_on_the_document_read(
+    db: sqlite3.Connection, tmp_path: Path
+) -> None:
+    resource_id, _, notion_id = variance(db)
+    explain, claude, _ = assistant(tmp_path, [reply(pages=[4])])
+    client = TestClient(create_app(DataFolder(tmp_path), explain=explain))
+
+    opened = client.post(
+        f"/api/resources/{resource_id}/conversations", json={"page": 4}
+    )
+    conversation = f"/api/conversations/{opened.json()['id']}"
+    asked = client.post(
+        f"{conversation}/exchanges",
+        json={"action": "free", "question": WHY, "page": 4},
+    )
+    wait_for(
+        lambda: client.get(conversation).json()["exchanges"][0]["status"] != "pending"
+    )
+
+    assert (opened.status_code, opened.json()["passage"], asked.status_code) == (
+        201,
+        None,
+        202,
+    )
+    (shown,) = client.get(conversation).json()["exchanges"]
+    assert (shown["status"], shown["page"], shown["notion_id"]) == (
+        "done",
+        4,
+        notion_id,
+    )
+    assert sent(claude)["page"] == {"page": 4, "text": "Page 4"}
+    unsaid = client.post(
+        f"{conversation}/exchanges", json={"action": "free", "question": WHY}
+    )
+    assert unsaid.status_code == 400  # the page read is not said

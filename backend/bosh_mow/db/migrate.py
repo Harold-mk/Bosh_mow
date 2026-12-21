@@ -23,19 +23,35 @@ def current_version(connection: sqlite3.Connection) -> int:
 
 
 def apply_migrations(connection: sqlite3.Connection) -> int:
-    """Apply the migrations newer than the database and return its new version."""
+    """Apply the migrations newer than the database and return its new version.
+
+    They run with the foreign keys off, as SQLite asks to change a column: a table is
+    then rebuilt (a new one, the rows copied, the old one dropped and the new one
+    renamed) without deleting by cascade the rows that refer to it. Each migration
+    must leave every reference whole, or it is undone."""
     version = current_version(connection)
-    for number, path in _migration_files():
-        if number <= version:
-            continue
-        # executescript() commits each statement on its own: the explicit BEGIN makes
-        # the whole migration one transaction, committed or rolled back by `with`.
-        with connection:
-            connection.executescript("BEGIN;\n" + path.read_text(encoding="utf-8"))
-            connection.execute(
-                "INSERT INTO schema_version (version) VALUES (?)", (number,)
-            )
-        version = number
+    (enforced,) = connection.execute("PRAGMA foreign_keys").fetchone()
+    connection.execute("PRAGMA foreign_keys = OFF")  # not inside a transaction
+    try:
+        for number, path in _migration_files():
+            if number <= version:
+                continue
+            # executescript() commits each statement on its own: the explicit BEGIN
+            # makes the whole migration one transaction, committed or rolled back by
+            # `with`.
+            with connection:
+                connection.executescript("BEGIN;\n" + path.read_text(encoding="utf-8"))
+                broken = connection.execute("PRAGMA foreign_key_check").fetchall()
+                if broken:
+                    raise sqlite3.IntegrityError(
+                        f"{path.name} leaves rows referring to missing ones: {broken}"
+                    )
+                connection.execute(
+                    "INSERT INTO schema_version (version) VALUES (?)", (number,)
+                )
+            version = number
+    finally:
+        connection.execute(f"PRAGMA foreign_keys = {'ON' if enforced else 'OFF'}")
     return version
 
 

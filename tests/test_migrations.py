@@ -105,3 +105,62 @@ def test_migration_numbers_must_have_no_gap_or_duplicate(
 
     with pytest.raises(RuntimeError, match="no gap, no duplicate"):
         apply_migrations(connection)
+
+
+PARENT_AND_CHILD = (
+    "CREATE TABLE parent (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\n"
+    "CREATE TABLE child (id INTEGER PRIMARY KEY,"
+    " parent_id INTEGER NOT NULL REFERENCES parent (id) ON DELETE CASCADE);\n"
+    "INSERT INTO parent VALUES (1, 'kept');\n"
+    "INSERT INTO child VALUES (10, 1);\n"
+)
+
+
+def test_a_table_rebuilt_keeps_the_rows_that_refer_to_it(
+    connection: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = migrate.MIGRATIONS_DIR / "001_create_schema_version.sql"
+    use_migrations(
+        tmp_path,
+        monkeypatch,
+        {
+            first.name: first.read_text(encoding="utf-8"),
+            "002_parent_and_child.sql": PARENT_AND_CHILD,
+            # As SQLite changes a column: a new table, the rows copied, the old one
+            # dropped, which must not delete the children by cascade.
+            "003_rebuild_parent.sql": "CREATE TABLE parent_new"
+            " (id INTEGER PRIMARY KEY, name TEXT);\n"
+            "INSERT INTO parent_new SELECT id, name FROM parent;\n"
+            "DROP TABLE parent;\n"
+            "ALTER TABLE parent_new RENAME TO parent;\n",
+        },
+    )
+
+    assert apply_migrations(connection) == 3
+
+    assert connection.execute("SELECT id, parent_id FROM child").fetchall() == [(10, 1)]
+    assert connection.execute("PRAGMA foreign_keys").fetchone() == (1,)
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute("INSERT INTO child VALUES (11, 2)")
+
+
+def test_a_migration_that_breaks_a_reference_is_undone(
+    connection: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = migrate.MIGRATIONS_DIR / "001_create_schema_version.sql"
+    use_migrations(
+        tmp_path,
+        monkeypatch,
+        {
+            first.name: first.read_text(encoding="utf-8"),
+            "002_parent_and_child.sql": PARENT_AND_CHILD,
+            "003_orphan.sql": "DELETE FROM parent;\n",
+        },
+    )
+
+    with pytest.raises(sqlite3.IntegrityError, match="003_orphan"):
+        apply_migrations(connection)
+
+    assert current_version(connection) == 2
+    assert connection.execute("SELECT name FROM parent").fetchall() == [("kept",)]
+    assert connection.execute("PRAGMA foreign_keys").fetchone() == (1,)

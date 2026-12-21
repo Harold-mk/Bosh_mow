@@ -98,6 +98,7 @@ from bosh_mow.study.assistant import (
     get_conversation,
     grade_verification_in_background,
     open_conversation,
+    open_on_document,
 )
 from bosh_mow.study.claims import ClaimState, claim_state, make_claim
 from bosh_mow.study.gradings import (
@@ -890,11 +891,12 @@ def drop_written_question(user_question_id: int, db: Database) -> None:
 
 
 @dataclass(frozen=True)
-class PassageSelected:
-    """A passage selected in the reader, to explain."""
+class AssistantOpened:
+    """Where the assistant is opened in the reader: on a passage selected, to explain,
+    or on the document read, with no passage (R33)."""
 
-    page: int
-    passage: str
+    page: int  # of the passage, or the page read
+    passage: str | None = None
 
 
 @dataclass(frozen=True)
@@ -903,6 +905,7 @@ class Requested:
 
     action: str  # explain, why, example, step_by_step, code, develop or free
     question: str | None = None  # for free
+    page: int | None = None  # the page read, on the document
 
 
 @dataclass(frozen=True)
@@ -917,11 +920,14 @@ class VerificationAnswered:
 
 @router.post("/resources/{resource_id}/conversations", status_code=201)
 def open_assistant(
-    resource_id: int, selected: PassageSelected, db: Database
+    resource_id: int, opened: AssistantOpened, db: Database
 ) -> Conversation:
-    """Open the assistant on a passage (R30), tied to the notion of its page (R35)."""
+    """Open the assistant on a passage (R30), tied to the notion of its page (R35),
+    or on the document read (R33)."""
     _resource(db, resource_id)
-    passage = Passage(resource_id, selected.page, selected.passage)
+    if opened.passage is None:
+        return _conversation(db, open_on_document(db, resource_id, opened.page))
+    passage = Passage(resource_id, opened.page, opened.passage)
     return _conversation(db, open_conversation(db, passage))
 
 
@@ -946,7 +952,7 @@ def ask_the_assistant(
         raise HTTPException(503, "L'assistant n'est pas disponible.")
     _conversation(db, conversation_id)
     exchange_id = ask_assistant(
-        db, conversation_id, requested.action, requested.question
+        db, conversation_id, requested.action, requested.question, requested.page
     )
     answer_in_background(folder.database, exchange_id, explain)
     return ExchangeStarted(exchange_id)
