@@ -390,6 +390,13 @@
   user-select: none;
 }
 
+/* The app window lets no text be selected, as a desktop app (pywebview): the text of
+   the pages and the replies of the assistant can be, to explain or copy a passage. */
+.page-text,
+.assistant-reply {
+  user-select: text;
+}
+
 /* A highlighted passage (R37): a gray that lets the page show through. */
 ::highlight(reader-highlight) {
   background-color: rgb(17 18 20 / 0.14);
