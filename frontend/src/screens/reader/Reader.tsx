@@ -137,7 +137,23 @@ export function Reader({
     if (pages.current) drawHighlights(pages.current, highlights)
   }, [highlights, drawn])
   useEffect(() => clearHighlights, [])
-  const onText = useCallback(() => setDrawn((count) => count + 1), [])
+
+  // The menu of a passage goes when its selection does: by a click elsewhere, or with
+  // the text of its page, drawn again when the pages narrow (the assistant opened),
+  // which the browser does not tell. A click on the menu keeps it (onMouseDown below).
+  const followSelection = useCallback(() => {
+    const selection = window.getSelection()
+    const inPages = selection?.anchorNode && pages.current?.contains(selection.anchorNode)
+    if (!selection || selection.isCollapsed || !inPages) setSelected(undefined)
+  }, [])
+  useEffect(() => {
+    document.addEventListener('selectionchange', followSelection)
+    return () => document.removeEventListener('selectionchange', followSelection)
+  }, [followSelection])
+  const onText = useCallback(() => {
+    setDrawn((count) => count + 1)
+    followSelection()
+  }, [followSelection])
 
   // Free reading: the page read is noted once the student stays on it (R37).
   const fileId = file?.id
