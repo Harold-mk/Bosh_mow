@@ -308,6 +308,10 @@ those of the computer. It uses the same data as the app launched from the source
 the sources, is the one Windows starts. With no console, the program shows no errors:
 to read them, launch the app from the sources.
 
+`.\shortcuts.ps1` then adds "Bosh mow" to the Start menu and the Desktop. Pinned to the
+taskbar, the shortcut and the open window share one icon; a build again keeps them
+working.
+
 ## Development
 
 Run the Vite dev server and the app in two terminals:

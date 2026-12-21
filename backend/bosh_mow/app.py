@@ -6,6 +6,7 @@ import ctypes
 import mimetypes
 import os
 import socket
+import sys
 import threading
 import time
 from contextlib import closing
@@ -49,9 +50,9 @@ DEV_FRONTEND_URL = "http://localhost:5173"
 FRONTEND_DIST = app_files() / "frontend" / "dist"
 # The logo of the app (docs/charte.md), on its window and in the taskbar.
 ICON = Path(__file__).with_name("icon.ico")
-# Windows groups the windows of an app in the taskbar under this name, which the
-# shortcuts of the app carry too: the window shows there with its own icon, not
-# among those of Python.
+# From the sources, Windows would group the window in the taskbar with those of
+# Python: this name gives it its own place and icon. The built app needs none: its
+# window and its shortcuts (shortcuts.ps1) go together, as those of Bosh mow.exe.
 APP_ID = "BoshMow"
 
 
@@ -167,7 +168,8 @@ def main() -> None:
     start_server(api, port)
     # While it is open, the app reminds the plan itself, not Windows (R25).
     folder.running.write_text(str(port))
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    if not getattr(sys, "frozen", False):
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     webview.create_window("Bosh mow", url, js_api=WindowApi(folder.root))
     webview.start(icon=str(ICON))  # returns when the window is closed: the app ends
     folder.running.unlink(missing_ok=True)
