@@ -45,6 +45,8 @@ TRANSLATION_TIMEOUT = 300
 DEV_API_PORT = 8765
 DEV_FRONTEND_URL = "http://localhost:5173"
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+# The logo of the app (docs/charte.md), on its window and in the taskbar.
+ICON = Path(__file__).with_name("icon.ico")
 
 
 def serve_frontend(api: FastAPI, folder: Path) -> None:
@@ -157,7 +159,7 @@ def main() -> None:
     # While it is open, the app reminds the plan itself, not Windows (R25).
     folder.running.write_text(str(port))
     webview.create_window("Bosh mow", url, js_api=WindowApi(folder.root))
-    webview.start()  # returns when the window is closed, which ends the app
+    webview.start(icon=str(ICON))  # returns when the window is closed: the app ends
     folder.running.unlink(missing_ok=True)
 
 
